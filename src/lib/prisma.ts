@@ -4,16 +4,19 @@ import {
   recordQuery,
 } from '@/lib/perf-instrumentation'
 import { PrismaPg } from '@prisma/adapter-pg'
+import service from '../service.mjs'
 
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
+// The database connection arrives through the Composer service declaration
+// (src/service.mjs), on Prisma Compute and under `prisma dev` alike: there is
+// no DATABASE_URL to read. `service.load()` caches its result, and the client
+// is created lazily on first use, because Next.js imports route modules at
+// build time, where the runtime environment does not exist yet.
 
-// Prisma 7 ships a Rust-free client and requires an explicit driver adapter.
-// We use the `pg` adapter with the pooled connection string.
-function createPrismaClient() {
-  const connectionString =
-    process.env['POSTGRES_PRISMA_URL'] ??
-    process.env['POSTGRES_URL'] ??
-    process.env['DATABASE_URL']
+const globalForPrisma = globalThis as unknown as {
+  __splityPrismaClient?: PrismaClient
+}
+
+function createPrismaClient(connectionString: string | undefined) {
   const isSupabaseHost =
     connectionString?.includes('supabase.co') ||
     connectionString?.includes('supabase.com')
@@ -49,17 +52,33 @@ function createPrismaClient() {
   }) as unknown as PrismaClient
 }
 
-export let p: PrismaClient = undefined as any as PrismaClient
-
-if (typeof window === 'undefined') {
-  if (process.env['NODE_ENV'] === 'production') {
-    p = createPrismaClient()
-  } else {
-    if (!globalForPrisma.prisma) {
-      globalForPrisma.prisma = createPrismaClient()
-    }
-    p = globalForPrisma.prisma
+function getClient(): PrismaClient {
+  if (!globalForPrisma.__splityPrismaClient) {
+    const { db } = service.load()
+    globalForPrisma.__splityPrismaClient = createPrismaClient(db.url)
   }
+  return globalForPrisma.__splityPrismaClient
 }
 
-export const prisma = p
+type AnyClient = Record<string | symbol, any>
+
+// A lazy stand-in for the client: the first property access creates the real
+// PrismaClient, inside the request that needs it (one per process, cached on
+// globalThis so Next.js hot reload reuses it). Tests replace this module
+// wholesale, so they never construct one.
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getClient() as unknown as AnyClient
+    const value = client[prop]
+    return typeof value === 'function' ? value.bind(client) : value
+  },
+  set(_target, prop, value) {
+    ;(getClient() as unknown as AnyClient)[prop] = value
+    return true
+  },
+  has(_target, prop) {
+    return prop in (getClient() as unknown as AnyClient)
+  },
+})
+
+export const p: PrismaClient = prisma

@@ -166,7 +166,7 @@ model RecurringExpenseLink {
   anchorDay            Int?
 
   @@index([groupId])
-  @@index([groupId, nextExpenseCreatedAt, nextExpenseDate(sort: Desc)])
+  @@index([groupId, nextExpenseCreatedAt, nextExpenseDate])
 }
 
 enum RecurrenceRule {

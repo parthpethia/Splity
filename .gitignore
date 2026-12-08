@@ -40,8 +40,8 @@ next-env.d.ts
 # db
 postgres-data
 
-# prisma generated client (regenerated via `prisma generate`)
-/src/generated
+# prisma client (Prisma 7 output, kept in the repository because the Prisma 8
+# CLI has no `generate`; see src/generated/prisma)
 
 # playwright
 /test-results/
@@ -58,3 +58,5 @@ postgres-data
 /android/app/build/
 /android/capacitor-cordova-android-plugins/build/
 /android/local.properties
+.prisma-composer/
+.alchemy/
