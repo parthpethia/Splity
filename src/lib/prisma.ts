@@ -10,7 +10,10 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 // Prisma 7 ships a Rust-free client and requires an explicit driver adapter.
 // We use the `pg` adapter with the pooled connection string.
 function createPrismaClient() {
-  const connectionString = process.env['POSTGRES_PRISMA_URL']
+  const connectionString =
+    process.env['POSTGRES_PRISMA_URL'] ??
+    process.env['POSTGRES_URL'] ??
+    process.env['DATABASE_URL']
   const isSupabaseHost =
     connectionString?.includes('supabase.co') ||
     connectionString?.includes('supabase.com')
