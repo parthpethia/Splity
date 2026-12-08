@@ -1,0 +1,1881 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.ActivityType",
+    "label": "Create enum type \"ActivityType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ActivityType"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"ActivityType\"",
+        "sql": "CREATE TYPE \"public\".\"ActivityType\" AS ENUM ('UPDATE_GROUP', 'CREATE_EXPENSE', 'UPDATE_EXPENSE', 'DELETE_EXPENSE', 'COMMENT_EXPENSE', 'SCHEDULE_GROUP_DELETION', 'RESTORE_GROUP')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.RecurrenceRule",
+    "label": "Create enum type \"RecurrenceRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "RecurrenceRule"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"RecurrenceRule\"",
+        "sql": "CREATE TYPE \"public\".\"RecurrenceRule\" AS ENUM ('NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.SplitMode",
+    "label": "Create enum type \"SplitMode\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "SplitMode"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"SplitMode\"",
+        "sql": "CREATE TYPE \"public\".\"SplitMode\" AS ENUM ('EVENLY', 'BY_SHARES', 'BY_PERCENTAGE', 'BY_AMOUNT')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.Activity",
+    "label": "Create table \"Activity\"",
+    "summary": "Creates table \"Activity\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Activity"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Activity\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Activity\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Activity\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Activity\"",
+        "sql": "CREATE TABLE \"public\".\"Activity\" (\n  \"activityType\" \"ActivityType\" NOT NULL,\n  \"data\" text,\n  \"expenseId\" text,\n  \"groupId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"participantId\" text,\n  \"time\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Activity\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Activity\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Activity\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Category",
+    "label": "Create table \"Category\"",
+    "summary": "Creates table \"Category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Category\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Category\"",
+        "sql": "CREATE TABLE \"public\".\"Category\" (\n  \"grouping\" text NOT NULL,\n  \"id\" SERIAL NOT NULL,\n  \"name\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Category\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Category\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Category\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Expense",
+    "label": "Create table \"Expense\"",
+    "summary": "Creates table \"Expense\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Expense"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Expense\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Expense\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Expense\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Expense\"",
+        "sql": "CREATE TABLE \"public\".\"Expense\" (\n  \"amount\" int4 NOT NULL,\n  \"categoryId\" int4 DEFAULT 0 NOT NULL,\n  \"conversionRate\" numeric(65,30),\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"expenseDate\" date DEFAULT (CURRENT_DATE) NOT NULL,\n  \"groupId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"isReimbursement\" bool DEFAULT false NOT NULL,\n  \"items\" jsonb,\n  \"notes\" text,\n  \"originalAmount\" int4,\n  \"originalCurrency\" text,\n  \"paidById\" text NOT NULL,\n  \"recurrenceRule\" \"RecurrenceRule\" DEFAULT 'NONE'::\"RecurrenceRule\",\n  \"recurringExpenseLinkId\" text,\n  \"splitMode\" \"SplitMode\" DEFAULT 'EVENLY'::\"SplitMode\" NOT NULL,\n  \"title\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Expense\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Expense\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Expense\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ExpenseComment",
+    "label": "Create table \"ExpenseComment\"",
+    "summary": "Creates table \"ExpenseComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ExpenseComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ExpenseComment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ExpenseComment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ExpenseComment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ExpenseComment\"",
+        "sql": "CREATE TABLE \"public\".\"ExpenseComment\" (\n  \"authorName\" text NOT NULL,\n  \"content\" text NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"expenseId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"participantId\" text,\n  \"userId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ExpenseComment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ExpenseComment\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ExpenseComment\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ExpenseDocument",
+    "label": "Create table \"ExpenseDocument\"",
+    "summary": "Creates table \"ExpenseDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ExpenseDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ExpenseDocument\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ExpenseDocument\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ExpenseDocument\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ExpenseDocument\"",
+        "sql": "CREATE TABLE \"public\".\"ExpenseDocument\" (\n  \"expenseId\" text,\n  \"height\" int4 NOT NULL,\n  \"id\" text NOT NULL,\n  \"url\" text NOT NULL,\n  \"width\" int4 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ExpenseDocument\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ExpenseDocument\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ExpenseDocument\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ExpensePaidFor",
+    "label": "Create table \"ExpensePaidFor\"",
+    "summary": "Creates table \"ExpensePaidFor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ExpensePaidFor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ExpensePaidFor\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ExpensePaidFor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ExpensePaidFor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ExpensePaidFor\"",
+        "sql": "CREATE TABLE \"public\".\"ExpensePaidFor\" (\n  \"expenseId\" text NOT NULL,\n  \"participantId\" text NOT NULL,\n  \"shares\" int4 DEFAULT 1 NOT NULL,\n  PRIMARY KEY (\"expenseId\", \"participantId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ExpensePaidFor\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ExpensePaidFor\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ExpensePaidFor\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ExpensePayer",
+    "label": "Create table \"ExpensePayer\"",
+    "summary": "Creates table \"ExpensePayer\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ExpensePayer"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ExpensePayer\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ExpensePayer\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ExpensePayer\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ExpensePayer\"",
+        "sql": "CREATE TABLE \"public\".\"ExpensePayer\" (\n  \"amount\" int4 NOT NULL,\n  \"expenseId\" text NOT NULL,\n  \"participantId\" text NOT NULL,\n  PRIMARY KEY (\"expenseId\", \"participantId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ExpensePayer\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ExpensePayer\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ExpensePayer\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Friend",
+    "label": "Create table \"Friend\"",
+    "summary": "Creates table \"Friend\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Friend"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Friend\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Friend\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Friend\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Friend\"",
+        "sql": "CREATE TABLE \"public\".\"Friend\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"directGroupId\" text,\n  \"email\" text,\n  \"friendUserId\" text,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Friend\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Friend\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Friend\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Group",
+    "label": "Create table \"Group\"",
+    "summary": "Creates table \"Group\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Group"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Group\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Group\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Group\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Group\"",
+        "sql": "CREATE TABLE \"public\".\"Group\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"createdByUserId\" text,\n  \"currency\" text DEFAULT '₹' NOT NULL,\n  \"currencyCode\" text DEFAULT 'INR',\n  \"deleteAt\" timestamp(3),\n  \"groupType\" text DEFAULT 'other' NOT NULL,\n  \"id\" text NOT NULL,\n  \"information\" text,\n  \"isDirect\" bool DEFAULT false NOT NULL,\n  \"name\" text NOT NULL,\n  \"simplifyDebts\" bool DEFAULT true NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Group\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Group\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Group\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.Participant",
+    "label": "Create table \"Participant\"",
+    "summary": "Creates table \"Participant\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Participant"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Participant\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Participant\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Participant\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Participant\"",
+        "sql": "CREATE TABLE \"public\".\"Participant\" (\n  \"email\" text,\n  \"groupId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"userId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Participant\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Participant\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Participant\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.RecurringExpenseLink",
+    "label": "Create table \"RecurringExpenseLink\"",
+    "summary": "Creates table \"RecurringExpenseLink\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "RecurringExpenseLink"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"RecurringExpenseLink\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"RecurringExpenseLink\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"RecurringExpenseLink\"",
+        "sql": "CREATE TABLE \"public\".\"RecurringExpenseLink\" (\n  \"anchorDay\" int4,\n  \"currentFrameExpenseId\" text NOT NULL,\n  \"groupId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"nextExpenseCreatedAt\" timestamp(3),\n  \"nextExpenseDate\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"RecurringExpenseLink\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"RecurringExpenseLink\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.UserGroup",
+    "label": "Create table \"UserGroup\"",
+    "summary": "Creates table \"UserGroup\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "UserGroup"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"UserGroup\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"UserGroup\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"UserGroup\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"UserGroup\"",
+        "sql": "CREATE TABLE \"public\".\"UserGroup\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"groupId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"isArchived\" bool DEFAULT false NOT NULL,\n  \"isStarred\" bool DEFAULT false NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"UserGroup\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"UserGroup\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"UserGroup\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.ExpenseComment.ExpenseComment_expenseId_createdAt_idx",
+    "label": "Create index \"ExpenseComment_expenseId_createdAt_idx\" on \"ExpenseComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ExpenseComment_expenseId_createdAt_idx",
+        "table": "ExpenseComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ExpenseComment_expenseId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ExpenseComment_expenseId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ExpenseComment_expenseId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ExpenseComment_expenseId_createdAt_idx\"",
+        "sql": "CREATE INDEX \"ExpenseComment_expenseId_createdAt_idx\" ON \"public\".\"ExpenseComment\" (\"expenseId\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ExpenseComment_expenseId_createdAt_idx\" exists on \"ExpenseComment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ExpenseComment_expenseId_createdAt_idx\"",
+          "i",
+          "I",
+          "\"public\".\"ExpenseComment\"",
+          "btree",
+          "[\"expenseId\",\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Friend.Friend_friendUserId_idx",
+    "label": "Create index \"Friend_friendUserId_idx\" on \"Friend\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Friend_friendUserId_idx",
+        "table": "Friend"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Friend_friendUserId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Friend_friendUserId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Friend_friendUserId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Friend_friendUserId_idx\"",
+        "sql": "CREATE INDEX \"Friend_friendUserId_idx\" ON \"public\".\"Friend\" (\"friendUserId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Friend_friendUserId_idx\" exists on \"Friend\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Friend_friendUserId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"Friend\"",
+          "btree",
+          "[\"friendUserId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Friend.Friend_userId_idx",
+    "label": "Create index \"Friend_userId_idx\" on \"Friend\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Friend_userId_idx",
+        "table": "Friend"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Friend_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Friend_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Friend_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Friend_userId_idx\"",
+        "sql": "CREATE INDEX \"Friend_userId_idx\" ON \"public\".\"Friend\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Friend_userId_idx\" exists on \"Friend\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Friend_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"Friend\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Participant.Participant_groupId_userId_key",
+    "label": "Create index \"Participant_groupId_userId_key\" on \"Participant\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Participant_groupId_userId_key",
+        "table": "Participant"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Participant_groupId_userId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Participant_groupId_userId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Participant_groupId_userId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Participant_groupId_userId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"Participant_groupId_userId_key\" ON \"public\".\"Participant\" (\"groupId\", \"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Participant_groupId_userId_key\" exists on \"Participant\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Participant_groupId_userId_key\"",
+          "i",
+          "I",
+          "\"public\".\"Participant\"",
+          "btree",
+          "[\"groupId\",\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Participant.Participant_userId_idx",
+    "label": "Create index \"Participant_userId_idx\" on \"Participant\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Participant_userId_idx",
+        "table": "Participant"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Participant_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Participant_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Participant_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Participant_userId_idx\"",
+        "sql": "CREATE INDEX \"Participant_userId_idx\" ON \"public\".\"Participant\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Participant_userId_idx\" exists on \"Participant\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Participant_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"Participant\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.RecurringExpenseLink.RecurringExpenseLink_currentFrameExpenseId_key",
+    "label": "Create index \"RecurringExpenseLink_currentFrameExpenseId_key\" on \"RecurringExpenseLink\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "RecurringExpenseLink_currentFrameExpenseId_key",
+        "table": "RecurringExpenseLink"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"RecurringExpenseLink_currentFrameExpenseId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink_currentFrameExpenseId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"RecurringExpenseLink_currentFrameExpenseId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"RecurringExpenseLink_currentFrameExpenseId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"RecurringExpenseLink_currentFrameExpenseId_key\" ON \"public\".\"RecurringExpenseLink\" (\"currentFrameExpenseId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"RecurringExpenseLink_currentFrameExpenseId_key\" exists on \"RecurringExpenseLink\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink_currentFrameExpenseId_key\"",
+          "i",
+          "I",
+          "\"public\".\"RecurringExpenseLink\"",
+          "btree",
+          "[\"currentFrameExpenseId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.RecurringExpenseLink.RecurringExpenseLink_groupId_idx",
+    "label": "Create index \"RecurringExpenseLink_groupId_idx\" on \"RecurringExpenseLink\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "RecurringExpenseLink_groupId_idx",
+        "table": "RecurringExpenseLink"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"RecurringExpenseLink_groupId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink_groupId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"RecurringExpenseLink_groupId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"RecurringExpenseLink_groupId_idx\"",
+        "sql": "CREATE INDEX \"RecurringExpenseLink_groupId_idx\" ON \"public\".\"RecurringExpenseLink\" (\"groupId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"RecurringExpenseLink_groupId_idx\" exists on \"RecurringExpenseLink\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink_groupId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"RecurringExpenseLink\"",
+          "btree",
+          "[\"groupId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.RecurringExpenseLink.RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx",
+    "label": "Create index \"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\" on \"RecurringExpenseLink\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx",
+        "table": "RecurringExpenseLink"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\"",
+        "sql": "CREATE INDEX \"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\" ON \"public\".\"RecurringExpenseLink\" (\"groupId\", \"nextExpenseCreatedAt\", \"nextExpenseDate\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\" exists on \"RecurringExpenseLink\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"RecurringExpenseLink_groupId_nextExpenseCreatedAt_nextExpen_idx\"",
+          "i",
+          "I",
+          "\"public\".\"RecurringExpenseLink\"",
+          "btree",
+          "[\"groupId\",\"nextExpenseCreatedAt\",\"nextExpenseDate\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.UserGroup.UserGroup_userId_groupId_key",
+    "label": "Create index \"UserGroup_userId_groupId_key\" on \"UserGroup\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "UserGroup_userId_groupId_key",
+        "table": "UserGroup"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"UserGroup_userId_groupId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"UserGroup_userId_groupId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"UserGroup_userId_groupId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"UserGroup_userId_groupId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"UserGroup_userId_groupId_key\" ON \"public\".\"UserGroup\" (\"userId\", \"groupId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"UserGroup_userId_groupId_key\" exists on \"UserGroup\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"UserGroup_userId_groupId_key\"",
+          "i",
+          "I",
+          "\"public\".\"UserGroup\"",
+          "btree",
+          "[\"userId\",\"groupId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.UserGroup.UserGroup_userId_idx",
+    "label": "Create index \"UserGroup_userId_idx\" on \"UserGroup\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "UserGroup_userId_idx",
+        "table": "UserGroup"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"UserGroup_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"UserGroup_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"UserGroup_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"UserGroup_userId_idx\"",
+        "sql": "CREATE INDEX \"UserGroup_userId_idx\" ON \"public\".\"UserGroup\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"UserGroup_userId_idx\" exists on \"UserGroup\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"UserGroup_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"UserGroup\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Activity.Activity_groupId_fkey",
+    "label": "Add foreign key \"Activity_groupId_fkey\" on \"Activity\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Activity_groupId_fkey",
+        "table": "Activity"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Activity_groupId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Activity_groupId_fkey",
+          "public",
+          "\"public\".\"Activity\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Activity_groupId_fkey\" on \"Activity\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Activity_groupId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Activity\"\nADD CONSTRAINT \"Activity_groupId_fkey\"\nFOREIGN KEY (\"groupId\")\nREFERENCES \"public\".\"Group\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Activity_groupId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Activity_groupId_fkey",
+          "public",
+          "\"public\".\"Activity\"",
+          "f",
+          "[\"groupId\"]",
+          "\"public\".\"Group\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Expense.Expense_groupId_fkey",
+    "label": "Add foreign key \"Expense_groupId_fkey\" on \"Expense\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Expense_groupId_fkey",
+        "table": "Expense"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Expense_groupId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Expense_groupId_fkey",
+          "public",
+          "\"public\".\"Expense\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Expense_groupId_fkey\" on \"Expense\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Expense_groupId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Expense\"\nADD CONSTRAINT \"Expense_groupId_fkey\"\nFOREIGN KEY (\"groupId\")\nREFERENCES \"public\".\"Group\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Expense_groupId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Expense_groupId_fkey",
+          "public",
+          "\"public\".\"Expense\"",
+          "f",
+          "[\"groupId\"]",
+          "\"public\".\"Group\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Expense.Expense_paidById_fkey",
+    "label": "Add foreign key \"Expense_paidById_fkey\" on \"Expense\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Expense_paidById_fkey",
+        "table": "Expense"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Expense_paidById_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Expense_paidById_fkey",
+          "public",
+          "\"public\".\"Expense\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Expense_paidById_fkey\" on \"Expense\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Expense_paidById_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Expense\"\nADD CONSTRAINT \"Expense_paidById_fkey\"\nFOREIGN KEY (\"paidById\")\nREFERENCES \"public\".\"Participant\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Expense_paidById_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Expense_paidById_fkey",
+          "public",
+          "\"public\".\"Expense\"",
+          "f",
+          "[\"paidById\"]",
+          "\"public\".\"Participant\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Expense.Expense_categoryId_fkey",
+    "label": "Add foreign key \"Expense_categoryId_fkey\" on \"Expense\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Expense_categoryId_fkey",
+        "table": "Expense"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Expense_categoryId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Expense_categoryId_fkey",
+          "public",
+          "\"public\".\"Expense\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Expense_categoryId_fkey\" on \"Expense\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Expense_categoryId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Expense\"\nADD CONSTRAINT \"Expense_categoryId_fkey\"\nFOREIGN KEY (\"categoryId\")\nREFERENCES \"public\".\"Category\" (\"id\")\nON DELETE RESTRICT\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Expense_categoryId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Expense_categoryId_fkey",
+          "public",
+          "\"public\".\"Expense\"",
+          "f",
+          "[\"categoryId\"]",
+          "\"public\".\"Category\"",
+          "[\"id\"]",
+          "r",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpenseComment.ExpenseComment_expenseId_fkey",
+    "label": "Add foreign key \"ExpenseComment_expenseId_fkey\" on \"ExpenseComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpenseComment_expenseId_fkey",
+        "table": "ExpenseComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpenseComment_expenseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpenseComment_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpenseComment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpenseComment_expenseId_fkey\" on \"ExpenseComment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpenseComment_expenseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpenseComment\"\nADD CONSTRAINT \"ExpenseComment_expenseId_fkey\"\nFOREIGN KEY (\"expenseId\")\nREFERENCES \"public\".\"Expense\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpenseComment_expenseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpenseComment_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpenseComment\"",
+          "f",
+          "[\"expenseId\"]",
+          "\"public\".\"Expense\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpenseComment.ExpenseComment_participantId_fkey",
+    "label": "Add foreign key \"ExpenseComment_participantId_fkey\" on \"ExpenseComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpenseComment_participantId_fkey",
+        "table": "ExpenseComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpenseComment_participantId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpenseComment_participantId_fkey",
+          "public",
+          "\"public\".\"ExpenseComment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpenseComment_participantId_fkey\" on \"ExpenseComment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpenseComment_participantId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpenseComment\"\nADD CONSTRAINT \"ExpenseComment_participantId_fkey\"\nFOREIGN KEY (\"participantId\")\nREFERENCES \"public\".\"Participant\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpenseComment_participantId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpenseComment_participantId_fkey",
+          "public",
+          "\"public\".\"ExpenseComment\"",
+          "f",
+          "[\"participantId\"]",
+          "\"public\".\"Participant\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpenseDocument.ExpenseDocument_expenseId_fkey",
+    "label": "Add foreign key \"ExpenseDocument_expenseId_fkey\" on \"ExpenseDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpenseDocument_expenseId_fkey",
+        "table": "ExpenseDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpenseDocument_expenseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpenseDocument_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpenseDocument\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpenseDocument_expenseId_fkey\" on \"ExpenseDocument\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpenseDocument_expenseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpenseDocument\"\nADD CONSTRAINT \"ExpenseDocument_expenseId_fkey\"\nFOREIGN KEY (\"expenseId\")\nREFERENCES \"public\".\"Expense\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpenseDocument_expenseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpenseDocument_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpenseDocument\"",
+          "f",
+          "[\"expenseId\"]",
+          "\"public\".\"Expense\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpensePaidFor.ExpensePaidFor_expenseId_fkey",
+    "label": "Add foreign key \"ExpensePaidFor_expenseId_fkey\" on \"ExpensePaidFor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpensePaidFor_expenseId_fkey",
+        "table": "ExpensePaidFor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpensePaidFor_expenseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpensePaidFor_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpensePaidFor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpensePaidFor_expenseId_fkey\" on \"ExpensePaidFor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpensePaidFor_expenseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpensePaidFor\"\nADD CONSTRAINT \"ExpensePaidFor_expenseId_fkey\"\nFOREIGN KEY (\"expenseId\")\nREFERENCES \"public\".\"Expense\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpensePaidFor_expenseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpensePaidFor_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpensePaidFor\"",
+          "f",
+          "[\"expenseId\"]",
+          "\"public\".\"Expense\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpensePaidFor.ExpensePaidFor_participantId_fkey",
+    "label": "Add foreign key \"ExpensePaidFor_participantId_fkey\" on \"ExpensePaidFor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpensePaidFor_participantId_fkey",
+        "table": "ExpensePaidFor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpensePaidFor_participantId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpensePaidFor_participantId_fkey",
+          "public",
+          "\"public\".\"ExpensePaidFor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpensePaidFor_participantId_fkey\" on \"ExpensePaidFor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpensePaidFor_participantId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpensePaidFor\"\nADD CONSTRAINT \"ExpensePaidFor_participantId_fkey\"\nFOREIGN KEY (\"participantId\")\nREFERENCES \"public\".\"Participant\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpensePaidFor_participantId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpensePaidFor_participantId_fkey",
+          "public",
+          "\"public\".\"ExpensePaidFor\"",
+          "f",
+          "[\"participantId\"]",
+          "\"public\".\"Participant\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpensePayer.ExpensePayer_expenseId_fkey",
+    "label": "Add foreign key \"ExpensePayer_expenseId_fkey\" on \"ExpensePayer\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpensePayer_expenseId_fkey",
+        "table": "ExpensePayer"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpensePayer_expenseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpensePayer_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpensePayer\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpensePayer_expenseId_fkey\" on \"ExpensePayer\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpensePayer_expenseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpensePayer\"\nADD CONSTRAINT \"ExpensePayer_expenseId_fkey\"\nFOREIGN KEY (\"expenseId\")\nREFERENCES \"public\".\"Expense\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpensePayer_expenseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpensePayer_expenseId_fkey",
+          "public",
+          "\"public\".\"ExpensePayer\"",
+          "f",
+          "[\"expenseId\"]",
+          "\"public\".\"Expense\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ExpensePayer.ExpensePayer_participantId_fkey",
+    "label": "Add foreign key \"ExpensePayer_participantId_fkey\" on \"ExpensePayer\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ExpensePayer_participantId_fkey",
+        "table": "ExpensePayer"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ExpensePayer_participantId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ExpensePayer_participantId_fkey",
+          "public",
+          "\"public\".\"ExpensePayer\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ExpensePayer_participantId_fkey\" on \"ExpensePayer\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ExpensePayer_participantId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ExpensePayer\"\nADD CONSTRAINT \"ExpensePayer_participantId_fkey\"\nFOREIGN KEY (\"participantId\")\nREFERENCES \"public\".\"Participant\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ExpensePayer_participantId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ExpensePayer_participantId_fkey",
+          "public",
+          "\"public\".\"ExpensePayer\"",
+          "f",
+          "[\"participantId\"]",
+          "\"public\".\"Participant\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Participant.Participant_groupId_fkey",
+    "label": "Add foreign key \"Participant_groupId_fkey\" on \"Participant\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Participant_groupId_fkey",
+        "table": "Participant"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Participant_groupId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Participant_groupId_fkey",
+          "public",
+          "\"public\".\"Participant\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Participant_groupId_fkey\" on \"Participant\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Participant_groupId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Participant\"\nADD CONSTRAINT \"Participant_groupId_fkey\"\nFOREIGN KEY (\"groupId\")\nREFERENCES \"public\".\"Group\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Participant_groupId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Participant_groupId_fkey",
+          "public",
+          "\"public\".\"Participant\"",
+          "f",
+          "[\"groupId\"]",
+          "\"public\".\"Group\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.RecurringExpenseLink.RecurringExpenseLink_currentFrameExpenseId_fkey",
+    "label": "Add foreign key \"RecurringExpenseLink_currentFrameExpenseId_fkey\" on \"RecurringExpenseLink\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "RecurringExpenseLink_currentFrameExpenseId_fkey",
+        "table": "RecurringExpenseLink"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"RecurringExpenseLink_currentFrameExpenseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "RecurringExpenseLink_currentFrameExpenseId_fkey",
+          "public",
+          "\"public\".\"RecurringExpenseLink\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"RecurringExpenseLink_currentFrameExpenseId_fkey\" on \"RecurringExpenseLink\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"RecurringExpenseLink_currentFrameExpenseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"RecurringExpenseLink\"\nADD CONSTRAINT \"RecurringExpenseLink_currentFrameExpenseId_fkey\"\nFOREIGN KEY (\"currentFrameExpenseId\")\nREFERENCES \"public\".\"Expense\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"RecurringExpenseLink_currentFrameExpenseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "RecurringExpenseLink_currentFrameExpenseId_fkey",
+          "public",
+          "\"public\".\"RecurringExpenseLink\"",
+          "f",
+          "[\"currentFrameExpenseId\"]",
+          "\"public\".\"Expense\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.UserGroup.UserGroup_groupId_fkey",
+    "label": "Add foreign key \"UserGroup_groupId_fkey\" on \"UserGroup\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "UserGroup_groupId_fkey",
+        "table": "UserGroup"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"UserGroup_groupId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "UserGroup_groupId_fkey",
+          "public",
+          "\"public\".\"UserGroup\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"UserGroup_groupId_fkey\" on \"UserGroup\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"UserGroup_groupId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"UserGroup\"\nADD CONSTRAINT \"UserGroup_groupId_fkey\"\nFOREIGN KEY (\"groupId\")\nREFERENCES \"public\".\"Group\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"UserGroup_groupId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "UserGroup_groupId_fkey",
+          "public",
+          "\"public\".\"UserGroup\"",
+          "f",
+          "[\"groupId\"]",
+          "\"public\".\"Group\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  }
+]
