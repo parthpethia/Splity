@@ -13,6 +13,9 @@ const handleRequest = (req: Request) =>
     req,
     router: appRouter,
     createContext: createTRPCContext,
+    onError({ path, error }) {
+      console.error(`[tRPC Error] ${path ?? 'unknown'}:`, error)
+    },
   })
 
 /**

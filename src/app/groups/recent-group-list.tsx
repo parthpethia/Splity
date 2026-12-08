@@ -88,11 +88,19 @@ function SplityDashboard({
     refetch,
   } = trpc.groups.dashboard.useQuery({ extraGroupIds })
 
-  const { data: friendsData, isLoading: friendsLoading } =
-    trpc.friends.list.useQuery()
+  const {
+    data: friendsData,
+    isLoading: friendsLoading,
+    isError: friendsError,
+    refetch: refetchFriends,
+  } = trpc.friends.list.useQuery()
 
-  const { data: activityData, isLoading: activityLoading } =
-    trpc.groups.allActivities.useQuery({ limit: 30 })
+  const {
+    data: activityData,
+    isLoading: activityLoading,
+    isError: activityError,
+    refetch: refetchActivities,
+  } = trpc.groups.allActivities.useQuery({ limit: 30 })
 
   const groups = useMemo(
     () => dashboardData?.groups ?? [],
@@ -422,7 +430,16 @@ function SplityDashboard({
               <Link href="/friends">Manage all friends</Link>
             </Button>
           </div>
-          {friendsLoading ? (
+          {friendsError ? (
+            <Card>
+              <CardContent className="p-6 text-sm space-y-2">
+                <p>Could not load your friends list. Please try again.</p>
+                <Button variant="secondary" onClick={() => refetchFriends()}>
+                  {t('retry')}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : friendsLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-16 w-full rounded-xl" />
               <Skeleton className="h-16 w-full rounded-xl" />
@@ -496,7 +513,16 @@ function SplityDashboard({
         </TabsContent>
 
         <TabsContent value="activity" className="space-y-3">
-          {activityLoading ? (
+          {activityError ? (
+            <Card>
+              <CardContent className="p-6 text-sm space-y-2">
+                <p>Could not load recent activity. Please try again.</p>
+                <Button variant="secondary" onClick={() => refetchActivities()}>
+                  {t('retry')}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : activityLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-14 w-full rounded-xl" />
               <Skeleton className="h-14 w-full rounded-xl" />

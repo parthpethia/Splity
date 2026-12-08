@@ -7,24 +7,62 @@ import { PrismaPg } from '@prisma/adapter-pg'
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 
+function normalizeSupabaseUrl(rawUrl: string): {
+  connectionString: string
+  isSupabaseHost: boolean
+} {
+  const trimmed = rawUrl.trim()
+  const isSupabaseHost =
+    trimmed.includes('supabase.co') || trimmed.includes('supabase.com')
+  if (!isSupabaseHost) {
+    return { connectionString: trimmed, isSupabaseHost: false }
+  }
+  try {
+    const parsed = new URL(trimmed)
+    // Remove sslmode so `pg` does not override `ssl: { rejectUnauthorized: false }`
+    // with `verify-full` on Supabase pooler certificates.
+    parsed.searchParams.delete('sslmode')
+    return { connectionString: parsed.toString(), isSupabaseHost: true }
+  } catch {
+    return { connectionString: trimmed, isSupabaseHost }
+  }
+}
+
 // Prisma 7 ships a Rust-free client and requires an explicit driver adapter.
 // We use the `pg` adapter with the pooled connection string.
 function createPrismaClient() {
-  const connectionString =
+  const rawConnectionString =
     process.env['POSTGRES_PRISMA_URL'] ??
     process.env['POSTGRES_URL'] ??
-    process.env['DATABASE_URL']
-  const isSupabaseHost =
-    connectionString?.includes('supabase.co') ||
-    connectionString?.includes('supabase.com')
+    process.env['DATABASE_URL'] ??
+    process.env['POSTGRES_URL_NON_POOLING']
+
+  const normalized = rawConnectionString?.trim()
+    ? normalizeSupabaseUrl(rawConnectionString)
+    : { connectionString: undefined, isSupabaseHost: false }
+
   const adapter = new PrismaPg({
-    connectionString,
-    ...(isSupabaseHost ? { ssl: { rejectUnauthorized: false } } : {}),
+    connectionString: normalized.connectionString,
+    ...(normalized.isSupabaseHost
+      ? { ssl: { rejectUnauthorized: false } }
+      : {}),
   })
   const client = new PrismaClient({
     adapter,
     // log: [{ emit: 'stdout', level: 'query' }],
   })
+
+  if (!normalized.connectionString) {
+    return client.$extends({
+      query: {
+        async $allOperations() {
+          throw new Error(
+            'Database connection string is not configured. Set POSTGRES_PRISMA_URL (or POSTGRES_URL / DATABASE_URL) in environment variables.',
+          )
+        },
+      },
+    }) as unknown as PrismaClient
+  }
 
   if (!PERF_INSTRUMENTATION_ENABLED) return client
 
