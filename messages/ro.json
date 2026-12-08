@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Distribuie <strong>Cheltuielile</strong> cu <strong>Prietenii & Familia</strong>",
-    "description": "Bine ai venit pe noua ta instanță de <strong>Split Parth</strong> !",
+    "description": "Bine ai venit pe noua ta instanță de <strong>Splity</strong> !",
     "button": {
       "groups": "Mergi la grupuri"
     }
@@ -10,7 +10,7 @@
     "groups": "Grupuri"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Cheltuieli",
@@ -388,7 +388,7 @@
   },
   "Pwa": {
     "updateTitle": "Actualizare disponibilă",
-    "updateDescription": "O nouă versiune de Split Parth este disponibilă.",
+    "updateDescription": "O nouă versiune de Splity este disponibilă.",
     "reload": "Reîncarcă"
   }
 }

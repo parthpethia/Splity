@@ -1,0 +1,152 @@
+'use client'
+
+import { AddFriendDialog } from '@/components/add-friend-dialog'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useToast } from '@/components/ui/use-toast'
+import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
+import { trpc } from '@/trpc/client'
+import { ChevronRight, Plus, Trash2, User } from 'lucide-react'
+import { useLocale } from 'next-intl'
+import Link from 'next/link'
+
+export function FriendsClient() {
+  const locale = useLocale()
+  const { toast } = useToast()
+  const utils = trpc.useUtils()
+  const { data, isLoading } = trpc.friends.list.useQuery()
+  const removeFriend = trpc.friends.remove.useMutation()
+
+  const friends = data?.friends ?? []
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="font-bold text-2xl tracking-tight">
+            Friends &amp; Family
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Split 1-on-1 bills or view balances across all shared groups.
+          </p>
+        </div>
+        <AddFriendDialog triggerVariant="default" />
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+        </div>
+      ) : friends.length === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center space-y-3">
+            <User className="h-10 w-10 text-muted-foreground mx-auto" />
+            <h2 className="font-semibold text-base">No friends added yet</h2>
+            <p className="text-sm text-muted-foreground max-w-md mx-auto">
+              Add a friend or family member to split 1-on-1 expenses equally or
+              keep track of shared group balances.
+            </p>
+            <AddFriendDialog triggerVariant="default" />
+          </CardContent>
+        </Card>
+      ) : (
+        <ul className="space-y-3">
+          {friends.map((friend) => (
+            <li key={friend.id}>
+              <Card className="hover:border-emerald-400/60 transition-colors">
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <Link
+                    href={`/friends/${friend.id}`}
+                    className="flex-1 min-w-0 flex items-center gap-3"
+                  >
+                    <div className="h-10 w-10 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold shrink-0">
+                      {friend.name.slice(0, 1).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold truncate">{friend.name}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {friend.email ?? '1-on-1 & group expense partner'}
+                      </p>
+                    </div>
+                  </Link>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right mr-1">
+                      {friend.balances.length === 0 ? (
+                        <span className="text-xs text-muted-foreground">
+                          Settled up
+                        </span>
+                      ) : (
+                        friend.balances.map((b) => {
+                          const currency = getCurrencyFromGroup({
+                            currency: b.currency,
+                            currencyCode: b.currencyCode,
+                          })
+                          return (
+                            <p
+                              key={currency.code || currency.symbol}
+                              className={cn(
+                                'text-sm font-semibold tabular-nums',
+                                b.amount > 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-rose-600 dark:text-rose-400',
+                              )}
+                            >
+                              {b.amount > 0 ? 'owes you ' : 'you owe '}
+                              {formatCurrency(
+                                currency,
+                                Math.abs(b.amount),
+                                locale,
+                              )}
+                            </p>
+                          )
+                        })
+                      )}
+                    </div>
+
+                    {friend.directGroupId && (
+                      <Button asChild size="sm" variant="secondary">
+                        <Link
+                          href={`/groups/${friend.directGroupId}/expenses/create`}
+                          title="Add 1-on-1 expense"
+                        >
+                          <Plus className="h-4 w-4 sm:mr-1" />
+                          <span className="hidden sm:inline">Split</span>
+                        </Link>
+                      </Button>
+                    )}
+
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="text-muted-foreground hover:text-destructive"
+                      title="Remove friend"
+                      onClick={async () => {
+                        await removeFriend.mutateAsync({ friendId: friend.id })
+                        await utils.friends.list.invalidate()
+                        toast({
+                          title: 'Friend removed',
+                          description: `${friend.name} was removed from your Friends list.`,
+                        })
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+
+                    <Button size="icon" variant="ghost" asChild>
+                      <Link href={`/friends/${friend.id}`}>
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

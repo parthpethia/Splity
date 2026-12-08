@@ -1,6 +1,6 @@
 {
   "Homepage": {
-    "description": "Chào mừng bạn đến với phiên bản <strong>Split Parth</strong> mới của bạn!",
+    "description": "Chào mừng bạn đến với phiên bản <strong>Splity</strong> mới của bạn!",
     "title": "Chia sẻ <strong>Chi tiêu</strong> với <strong>Bạn bè & Gia đình</strong>",
     "button": {
       "groups": "Xem các nhóm"
@@ -10,7 +10,7 @@
     "groups": "Nhóm"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Chi tiêu",

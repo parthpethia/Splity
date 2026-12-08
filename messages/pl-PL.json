@@ -1,17 +1,17 @@
 {
   "Homepage": {
     "title": "Dziel <strong>wydatki</strong> z <strong>rodziną i przyjaciółmi</strong>",
-    "description": "Witaj w swojej nowej instancji <strong>Split Parth</strong>!",
+    "description": "Witaj w swojej nowej instancji <strong>Splity</strong>!",
     "button": {
       "groups": "Przejdź do grup"
     },
-    "metaTitle": "Split Parth · Dziel wydatki ze znajomymi i rodziną"
+    "metaTitle": "Splity · Dziel wydatki ze znajomymi i rodziną"
   },
   "Header": {
     "groups": "Grupy"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Wydatki",
@@ -499,7 +499,7 @@
   },
   "Pwa": {
     "updateTitle": "Dostępna aktualizacja",
-    "updateDescription": "Dostępna jest nowa wersja Split Parth.",
+    "updateDescription": "Dostępna jest nowa wersja Splity.",
     "reload": "Załaduj ponownie"
   },
   "Errors": {

@@ -1,17 +1,17 @@
 {
   "Homepage": {
     "title": "Comparteix <strong>despeses</strong> amb <strong>família i amics</strong>",
-    "description": "Et donem la benvinguda a <strong>Split Parth</strong>!",
+    "description": "Et donem la benvinguda a <strong>Splity</strong>!",
     "button": {
       "groups": "Ves als grups"
     },
-    "metaTitle": "Split Parth · Comparteix despeses amb família i amics"
+    "metaTitle": "Splity · Comparteix despeses amb família i amics"
   },
   "Header": {
     "groups": "Grups"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Despeses",
@@ -512,7 +512,7 @@
   },
   "Pwa": {
     "updateTitle": "Actualització disponible",
-    "updateDescription": "Hi ha una nova versió de Split Parth disponible.",
+    "updateDescription": "Hi ha una nova versió de Splity disponible.",
     "reload": "Torna a carregar"
   }
 }

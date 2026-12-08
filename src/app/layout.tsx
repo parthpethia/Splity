@@ -2,8 +2,10 @@ import { ApplePwaSplash } from '@/app/apple-pwa-splash'
 import { AuthNav } from '@/components/auth-nav'
 import { CapacitorBridge } from '@/components/capacitor-bridge'
 import { LocaleSwitcher } from '@/components/locale-switcher'
+import { MobileBottomNav } from '@/components/mobile-bottom-nav'
 import { ProgressBar } from '@/components/progress-bar'
 import { ServiceWorkerRegistration } from '@/components/service-worker-registration'
+import { SplityLogo } from '@/components/splity-logo'
 import { ThemeProvider } from '@/components/theme-provider'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
@@ -19,28 +21,27 @@ import { TRPCProvider } from '@/trpc/client'
 import type { Metadata, Viewport } from 'next'
 import { NextIntlClientProvider, useTranslations } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
-import Image from 'next/image'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import './globals.css'
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('Homepage')
+  const description =
+    'Splity is a 100% free web and Android app to split bills and share expenses equally with friends and family. No ads, no paywalls, just sign in and split.'
   return {
     metadataBase: new URL(effectiveBaseUrl),
     title: {
       default: t('metaTitle'),
-      template: '%s · Split Parth',
+      template: '%s · Splity',
     },
-    description:
-      'Split Parth is a minimalist web and Android application to share expenses with friends and family. No ads, no account, no problem. Created by Parth Pethia.',
-    authors: [{ name: 'Parth Pethia' }],
-    creator: 'Parth Pethia',
-    publisher: 'Parth Pethia',
+    description,
+    authors: [{ name: 'Splity' }],
+    creator: 'Splity',
+    publisher: 'Splity',
     openGraph: {
       title: t('metaTitle'),
-      description:
-        'Split Parth is a minimalist web and Android application to share expenses with friends and family. No ads, no account, no problem. Created by Parth Pethia.',
+      description,
       images: `/banner.png`,
       type: 'website',
       url: '/',
@@ -49,14 +50,13 @@ export async function generateMetadata(): Promise<Metadata> {
       card: 'summary_large_image',
       images: `/banner.png`,
       title: t('metaTitle'),
-      description:
-        'Split Parth is a minimalist web and Android application to share expenses with friends and family. No ads, no account, no problem. Created by Parth Pethia.',
+      description,
     },
     appleWebApp: {
       capable: true,
-      title: 'Split Parth',
+      title: 'Splity',
     },
-    applicationName: 'Split Parth',
+    applicationName: 'Splity',
     icons: [
       {
         url: '/android-chrome-192x192.png',
@@ -86,33 +86,39 @@ function Content({
   const t = useTranslations()
   return (
     <TRPCProvider>
-      <header className="fixed top-0 left-0 right-0 h-16 flex justify-between bg-white dark:bg-gray-950 bg-opacity-50 dark:bg-opacity-50 p-2 border-b backdrop-blur-sm z-50">
+      <header className="fixed top-0 left-0 right-0 h-16 flex justify-between items-center splity-glass px-3 sm:px-6 border-b z-50">
         <Link
-          className="flex items-center gap-2 hover:scale-105 transition-transform"
-          href="/"
+          className="flex items-center gap-2 hover:opacity-90 transition-opacity"
+          href={user ? '/groups' : '/'}
         >
-          <h1>
-            <Image
-              src="/logo-with-text.png"
-              className="m-1 h-auto w-auto"
-              width={(35 * 680) / 180}
-              height={35}
-              alt="Split Parth"
-            />
-          </h1>
+          <SplityLogo />
         </Link>
         <div role="navigation" aria-label="Menu" className="flex">
-          <ul className="flex items-center text-sm">
-            <li>
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                className="-my-3 text-primary"
-              >
-                <Link href="/groups">{t('Header.groups')}</Link>
-              </Button>
-            </li>
+          <ul className="flex items-center gap-1 text-sm">
+            {user && (
+              <>
+                <li className="hidden sm:block">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    asChild
+                    className="-my-3 text-primary font-medium rounded-full"
+                  >
+                    <Link href="/groups">{t('Header.groups')}</Link>
+                  </Button>
+                </li>
+                <li className="hidden sm:block">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    asChild
+                    className="-my-3 font-medium rounded-full"
+                  >
+                    <Link href="/friends">Friends</Link>
+                  </Button>
+                </li>
+              </>
+            )}
             <li>
               <LocaleSwitcher />
             </li>
@@ -126,24 +132,25 @@ function Content({
         </div>
       </header>
 
-      <div className="pt-16 flex-1 flex flex-col">{children}</div>
+      <div className="pt-16 pb-20 sm:pb-0 flex-1 flex flex-col">
+        {children}
+      </div>
 
-      <footer className="sm:p-8 md:p-16 sm:mt-16 sm:text-sm md:text-base md:mt-32 bg-slate-50 dark:bg-card border-t p-6 mt-8 flex flex-col sm:flex-row sm:justify-between gap-4 text-xs [&_a]:underline">
+      <MobileBottomNav isAuthenticated={Boolean(user)} />
+
+      <footer className="hidden sm:flex sm:p-8 md:p-10 sm:mt-16 sm:text-sm bg-card/60 backdrop-blur-sm border-t p-6 mt-8 flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs [&_a]:underline">
         <div className="flex flex-col space-y-2">
-          <div className="sm:text-lg font-semibold text-base flex space-x-2 items-center">
-            <Link className="flex items-center gap-2" href="/">
-              <Image
-                src="/logo-with-text.png"
-                className="m-1 h-auto w-auto"
-                width={(35 * 680) / 180}
-                height={35}
-                alt="Split Parth"
-              />
-            </Link>
-          </div>
+          <Link className="flex items-center gap-2 w-fit !no-underline" href="/">
+            <SplityLogo />
+          </Link>
           <div className="flex flex-col space-y-1 text-muted-foreground">
             <span>{t('Footer.createdBy')}</span>
           </div>
+        </div>
+        <div className="flex flex-wrap gap-2 text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            ₹ INR Ready · UPI Settlements · 100% Free
+          </span>
         </div>
       </footer>
       <Toaster />

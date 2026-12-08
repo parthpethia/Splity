@@ -1,8 +1,15 @@
 import { CategorySelector } from '@/components/category-selector'
 import { CurrencySelector } from '@/components/currency-selector'
 import { ExpenseDocumentsInput } from '@/components/expense-documents-input'
+import {
+  AdjustmentSplitDialog,
+  ItemizedLineItem,
+  ItemizedSplitDialog,
+} from '@/components/expense-split-tools'
 import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { useToast } from '@/components/ui/use-toast'
 import {
   Card,
   CardContent,
@@ -314,6 +321,27 @@ export function ExpenseForm({
   const [isCategoryLoading, setCategoryLoading] = useState(false)
   const activeUserId = useActiveUser(group.id)
   const sendEvent = useAnalytics()
+  const { toast } = useToast()
+
+  const existingPayers =
+    (expense as { payers?: { participantId: string; amount: number }[] })
+      ?.payers ?? []
+  const [isMultiplePayers, setIsMultiplePayers] = useState(
+    existingPayers.length > 1,
+  )
+  const [multiPayers, setMultiPayers] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {}
+    for (const p of existingPayers) {
+      map[p.participantId] = formatAmountAsDecimal(p.amount, groupCurrency)
+    }
+    return map
+  })
+  const [itemizedItems, setItemizedItems] = useState<
+    ItemizedLineItem[] | undefined
+  >(() => {
+    const raw = (expense as { items?: unknown })?.items
+    return Array.isArray(raw) ? (raw as ItemizedLineItem[]) : undefined
+  })
 
   const submit = async (values: ExpenseFormValues) => {
     sendEvent(
@@ -321,10 +349,41 @@ export function ExpenseForm({
       `/groups/${group.id}/expenses`,
     )
 
+    const totalMinor = amountAsMinorUnits(values.amount, groupCurrency)
+    if (isMultiplePayers) {
+      const payerRows = group.participants
+        .map((p) => ({
+          participant: p.id,
+          amount: amountAsMinorUnits(
+            Number(multiPayers[p.id]) || 0,
+            groupCurrency,
+          ),
+        }))
+        .filter((r) => r.amount > 0)
+      const payersSum = payerRows.reduce((s, r) => s + r.amount, 0)
+      if (payerRows.length === 0 || payersSum !== totalMinor) {
+        toast({
+          title: 'Check amounts paid',
+          description: `Multiple payer amounts (${formatCurrency(groupCurrency, payersSum, locale)}) must add up to ${formatCurrency(groupCurrency, totalMinor, locale)}.`,
+          variant: 'destructive',
+        })
+        return
+      }
+      const topPayer = [...payerRows].sort((a, b) => b.amount - a.amount)[0]
+      values.paidBy = topPayer.participant
+      values.payers = payerRows
+    } else if (existingPayers.length > 0) {
+      values.payers = []
+    }
+
+    if (itemizedItems && itemizedItems.length > 0) {
+      values.items = itemizedItems
+    }
+
     await persistDefaultSplittingOptions(group.id, values)
 
     // Store monetary amounts in minor units (cents)
-    values.amount = amountAsMinorUnits(values.amount, groupCurrency)
+    values.amount = totalMinor
     values.paidFor = values.paidFor.map(({ participant, shares }) => ({
       participant,
       shares:
@@ -898,11 +957,13 @@ export function ExpenseForm({
                   }
                 >
                   <FormLabel>{t('amountField.label')}</FormLabel>
-                  <div className="flex items-baseline gap-2">
-                    <span>{group.currency}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-10 items-center justify-center rounded-lg border bg-muted/50 px-3 text-sm font-semibold text-foreground">
+                      {group.currency}
+                    </span>
                     <FormControl>
                       <Input
-                        className="text-base max-w-[120px]"
+                        className="text-lg font-bold tabular-nums max-w-[160px]"
                         type="text"
                         inputMode="decimal"
                         placeholder="0.00"
@@ -957,26 +1018,90 @@ export function ExpenseForm({
               name="paidBy"
               render={({ field }) => (
                 <FormItem className="sm:order-5">
-                  <FormLabel>{t(`${sExpense}.paidByField.label`)}</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    defaultValue={getSelectedPayer(field)}
-                  >
-                    <SelectTrigger data-testid="paid-by">
-                      <SelectValue
-                        placeholder={t(`${sExpense}.paidByField.placeholder`)}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
+                  <div className="flex items-center justify-between gap-2">
+                    <FormLabel>{t(`${sExpense}.paidByField.label`)}</FormLabel>
+                    {!form.watch('isReimbursement') &&
+                      group.participants.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0 text-xs"
+                          onClick={() => {
+                            const next = !isMultiplePayers
+                            setIsMultiplePayers(next)
+                            if (next && Object.keys(multiPayers).length === 0) {
+                              const currentPayer = field.value
+                              const amt = Number(form.getValues('amount')) || 0
+                              if (currentPayer && amt > 0) {
+                                setMultiPayers({
+                                  [currentPayer]: formatAmountAsDecimal(
+                                    amountAsMinorUnits(amt, groupCurrency),
+                                    groupCurrency,
+                                  ),
+                                })
+                              }
+                            }
+                          }}
+                        >
+                          {isMultiplePayers
+                            ? 'Single payer'
+                            : 'Multiple people paid'}
+                        </Button>
+                      )}
+                  </div>
+                  {!isMultiplePayers ? (
+                    <Select
+                      onValueChange={field.onChange}
+                      defaultValue={getSelectedPayer(field)}
+                    >
+                      <SelectTrigger data-testid="paid-by">
+                        <SelectValue
+                          placeholder={t(`${sExpense}.paidByField.placeholder`)}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {group.participants.map(({ id, name }) => (
+                          <SelectItem key={id} value={id}>
+                            {name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="space-y-2 rounded-lg border p-3 bg-muted/30">
                       {group.participants.map(({ id, name }) => (
-                        <SelectItem key={id} value={id}>
-                          {name}
-                        </SelectItem>
+                        <div
+                          key={id}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <Label className="text-sm font-normal">{name}</Label>
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs text-muted-foreground">
+                              {group.currency}
+                            </span>
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="0.00"
+                              className="w-24 h-8 text-sm"
+                              value={multiPayers[id] ?? ''}
+                              onChange={(e) => {
+                                const v = enforceCurrencyPattern(
+                                  e.target.value,
+                                  groupCurrency,
+                                )
+                                setMultiPayers((prev) => ({ ...prev, [id]: v }))
+                              }}
+                            />
+                          </div>
+                        </div>
                       ))}
-                    </SelectContent>
-                  </Select>
+                    </div>
+                  )}
                   <FormDescription>
-                    {t(`${sExpense}.paidByField.description`)}
+                    {isMultiplePayers
+                      ? 'Enter how much each person contributed to the total.'
+                      : t(`${sExpense}.paidByField.description`)}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -1083,6 +1208,102 @@ export function ExpenseForm({
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {!form.watch('isReimbursement') && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900 px-3 py-2 text-xs sm:text-sm">
+                {form.watch('splitMode') === 'EVENLY' ? (
+                  <span className="text-emerald-900 dark:text-emerald-200">
+                    <strong>Equal split:</strong>{' '}
+                    {form.watch('paidFor').length > 0
+                      ? `${formatCurrency(
+                          groupCurrency,
+                          Math.round(
+                            amountAsMinorUnits(
+                              Number(form.watch('amount')) || 0,
+                              groupCurrency,
+                            ) / form.watch('paidFor').length,
+                          ),
+                          locale,
+                        )} / person across ${form.watch('paidFor').length} ${
+                          form.watch('paidFor').length === 1
+                            ? 'person'
+                            : 'people'
+                        }`
+                      : 'Select participants below'}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">
+                    Custom split active (
+                    {(form.watch('splitMode') ?? 'EVENLY')
+                      .replace('BY_', 'by ')
+                      .toLowerCase()}
+                    )
+                  </span>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {form.watch('splitMode') !== 'EVENLY' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        form.setValue('splitMode', 'EVENLY', {
+                          shouldDirty: true,
+                          shouldValidate: true,
+                        })
+                        setItemizedItems(undefined)
+                      }}
+                    >
+                      Split equally
+                    </Button>
+                  )}
+                  <AdjustmentSplitDialog
+                    participants={group.participants}
+                    totalAmountDecimal={Number(form.watch('amount')) || 0}
+                    currency={groupCurrency}
+                    selectedParticipantIds={form
+                      .watch('paidFor')
+                      .map((p) => p.participant)}
+                    onApply={(shares) => {
+                      form.setValue('splitMode', 'BY_AMOUNT', {
+                        shouldDirty: true,
+                      })
+                      form.setValue('paidFor', shares, {
+                        shouldDirty: true,
+                        shouldTouch: true,
+                        shouldValidate: true,
+                      })
+                      setShareEdits(
+                        new Map(shares.map((s) => [s.participant, 'edited'])),
+                      )
+                    }}
+                  />
+                  <ItemizedSplitDialog
+                    participants={group.participants}
+                    currency={groupCurrency}
+                    initialItems={itemizedItems}
+                    onApply={({ totalDecimal, shares, items }) => {
+                      form.setValue('amount', totalDecimal, {
+                        shouldDirty: true,
+                        shouldTouch: true,
+                      })
+                      form.setValue('splitMode', 'BY_AMOUNT', {
+                        shouldDirty: true,
+                      })
+                      form.setValue('paidFor', shares, {
+                        shouldDirty: true,
+                        shouldTouch: true,
+                        shouldValidate: true,
+                      })
+                      setShareEdits(
+                        new Map(shares.map((s) => [s.participant, 'edited'])),
+                      )
+                      setItemizedItems(items)
+                    }}
+                  />
+                </div>
+              </div>
+            )}
             <FormField
               control={form.control}
               name="paidFor"

@@ -8,6 +8,13 @@ import { getGroupProcedure } from '@/trpc/routers/groups/get.procedure'
 import { restoreGroupProcedure } from '@/trpc/routers/groups/restore.procedure'
 import { groupStatsRouter } from '@/trpc/routers/groups/stats'
 import { updateGroupProcedure } from '@/trpc/routers/groups/update.procedure'
+import {
+  allUserActivitiesProcedure,
+  claimParticipantProcedure,
+  dashboardGroupsProcedure,
+  syncUserGroupProcedure,
+  toggleSimplifyDebtsProcedure,
+} from './account.procedure'
 import { getGroupDetailsProcedure } from './getDetails.procedure'
 import { listGroupsProcedure } from './list.procedure'
 
@@ -20,6 +27,11 @@ export const groupsRouter = createTRPCRouter({
   get: getGroupProcedure,
   getDetails: getGroupDetailsProcedure,
   list: listGroupsProcedure,
+  dashboard: dashboardGroupsProcedure,
+  sync: syncUserGroupProcedure,
+  claimParticipant: claimParticipantProcedure,
+  toggleSimplifyDebts: toggleSimplifyDebtsProcedure,
+  allActivities: allUserActivitiesProcedure,
   create: createGroupProcedure,
   update: updateGroupProcedure,
   delete: deleteGroupProcedure,

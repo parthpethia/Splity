@@ -36,13 +36,17 @@ export function getTotalActiveUserPaidFor(
   activeUserId: string | null,
   expenses: NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>,
 ): number {
-  return expenses.reduce(
-    (total, expense) =>
-      expense.paidBy.id === activeUserId && !expense.isReimbursement
-        ? total + expense.amount
-        : total,
-    0,
-  )
+  return expenses.reduce((total, expense) => {
+    if (expense.isReimbursement) return total
+    const payers = (expense as { payers?: { participantId: string; amount: number }[] }).payers
+    if (payers && payers.length > 0) {
+      const paid = payers
+        .filter((p) => p.participantId === activeUserId)
+        .reduce((sum, p) => sum + p.amount, 0)
+      return total + paid
+    }
+    return expense.paidBy.id === activeUserId ? total + expense.amount : total
+  }, 0)
 }
 
 type Expense = NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>[number]
@@ -207,10 +211,21 @@ export function getSpendingByParticipant(
   for (const expense of expenses) {
     if (expense.isReimbursement) continue
 
-    const payer = totals.get(expense.paidBy.id)
-    if (payer) {
-      payer.paid += expense.amount
-      payer.paidCount += 1
+    const payers = (expense as { payers?: { participantId: string; amount: number }[] }).payers
+    if (payers && payers.length > 0) {
+      for (const p of payers) {
+        const payer = totals.get(p.participantId)
+        if (payer && p.amount !== 0) {
+          payer.paid += p.amount
+          payer.paidCount += 1
+        }
+      }
+    } else {
+      const payer = totals.get(expense.paidBy.id)
+      if (payer) {
+        payer.paid += expense.amount
+        payer.paidCount += 1
+      }
     }
 
     // Split the expense once and hand out the shares, rather than re-deriving

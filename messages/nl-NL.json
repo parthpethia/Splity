@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Deel <strong>Uitgaven</strong> met <strong>Vrienden & Familie</strong>",
-    "description": "Welkom op je nieuwe <strong>Split Parth</strong>-instantie!",
+    "description": "Welkom op je nieuwe <strong>Splity</strong>-instantie!",
     "button": {
       "groups": "Ga naar groepen"
     }
@@ -10,7 +10,7 @@
     "groups": "Groepen"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Uitgaven",
@@ -516,7 +516,7 @@
   },
   "Pwa": {
     "updateTitle": "Update beschikbaar",
-    "updateDescription": "Er is een nieuwe versie van Split Parth beschikbaar.",
+    "updateDescription": "Er is een nieuwe versie van Splity beschikbaar.",
     "reload": "Opnieuw laden"
   }
 }

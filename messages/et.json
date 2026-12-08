@@ -1,17 +1,17 @@
 {
   "Homepage": {
     "title": "Jaga <strong>kulusid</strong> <strong>sõprade ja perega</strong>",
-    "description": "Tere tulemast oma uude <strong>Split Parth</strong> i keskkonda!",
+    "description": "Tere tulemast oma uude <strong>Splity</strong> i keskkonda!",
     "button": {
       "groups": "Mine gruppidesse"
     },
-    "metaTitle": "Split Parth · Jaga kulusid sõprade ja perega"
+    "metaTitle": "Splity · Jaga kulusid sõprade ja perega"
   },
   "Header": {
     "groups": "Grupid"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Kulud",
@@ -557,7 +557,7 @@
   },
   "Pwa": {
     "updateTitle": "Värskendus on saadaval",
-    "updateDescription": "Split Parthi uus versioon on saadaval.",
+    "updateDescription": "Splityi uus versioon on saadaval.",
     "reload": "Lae uuesti"
   }
 }

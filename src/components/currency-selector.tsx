@@ -103,11 +103,12 @@ function CurrencyCommand({
 }) {
   const currencyGroup = (currency: Currency) => {
     switch (currency.code) {
+      case 'INR':
       case 'USD':
       case 'EUR':
-      case 'JPY':
       case 'GBP':
-      case 'CNY':
+      case 'AED':
+      case 'SGD':
         return 'common'
       default:
         if (currency.code === '') return 'custom'
@@ -124,6 +125,12 @@ function CurrencyCommand({
     }),
     {},
   )
+  if (currenciesByGroup.common) {
+    const order = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD']
+    currenciesByGroup.common.sort(
+      (a, b) => order.indexOf(a.code) - order.indexOf(b.code),
+    )
+  }
 
   return (
     <Command>

@@ -1,17 +1,17 @@
 {
   "Homepage": {
     "title": "Zdieľajte <strong>výdavky</strong> s <strong>priateľmi a rodinou</strong>",
-    "description": "Vitajte vo vašej novej inštancii <strong>Split Parth</strong>!",
+    "description": "Vitajte vo vašej novej inštancii <strong>Splity</strong>!",
     "button": {
       "groups": "Prejsť na skupiny"
     },
-    "metaTitle": "Split Parth · Zdielaj výdavky medzi kamarátmi alebo rodinou"
+    "metaTitle": "Splity · Zdielaj výdavky medzi kamarátmi alebo rodinou"
   },
   "Header": {
     "groups": "Skupiny"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Výdavky/Náklady",

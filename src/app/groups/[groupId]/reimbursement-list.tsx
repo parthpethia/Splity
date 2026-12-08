@@ -1,8 +1,12 @@
+'use client'
+
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/components/ui/use-toast'
 import { Participant } from '@/generated/prisma/browser'
 import { Reimbursement } from '@/lib/balances'
 import { Currency } from '@/lib/currency'
 import { formatCurrency } from '@/lib/utils'
+import { Bell } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 
@@ -11,6 +15,7 @@ type Props = {
   participants: Participant[]
   currency: Currency
   groupId: string
+  groupName?: string
 }
 
 export function ReimbursementList({
@@ -18,25 +23,60 @@ export function ReimbursementList({
   participants,
   currency,
   groupId,
+  groupName = 'group',
 }: Props) {
   const locale = useLocale()
   const t = useTranslations('Balances.Reimbursements')
+  const { toast } = useToast()
+
   if (reimbursements.length === 0) {
     return <p className="text-sm pb-6">{t('noImbursements')}</p>
   }
 
   const getParticipant = (id: string) => participants.find((p) => p.id === id)
+
+  const handleRemind = async (reimbursement: Reimbursement) => {
+    const fromName = getParticipant(reimbursement.from)?.name ?? 'Friend'
+    const toName = getParticipant(reimbursement.to)?.name ?? 'Friend'
+    const formatted = formatCurrency(currency, reimbursement.amount, locale)
+    const shareUrl = `${window.location.origin}/groups/${groupId}/balances`
+    const msg = `Hi ${fromName}, friendly reminder from Splity: you owe ${toName} ${formatted} in "${groupName}". View & settle up: ${shareUrl}`
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `Splity reminder · ${groupName}`,
+          text: msg,
+          url: shareUrl,
+        })
+        return
+      }
+    } catch {
+      // fallback to clipboard
+    }
+
+    try {
+      await navigator.clipboard.writeText(msg)
+      toast({
+        title: 'Reminder copied',
+        description: `Copied reminder for ${fromName} (${formatted}).`,
+      })
+    } catch {
+      toast({ title: 'Reminder message', description: msg })
+    }
+  }
+
   return (
-    <div className="text-sm">
+    <div className="text-sm divide-y">
       {reimbursements.map((reimbursement, index) => (
         <div
-          className="py-4 flex justify-between"
+          className="py-4 flex justify-between items-center gap-2"
           key={index}
           data-testid="reimbursement-row"
           data-from={getParticipant(reimbursement.from)?.name ?? ''}
           data-to={getParticipant(reimbursement.to)?.name ?? ''}
         >
-          <div className="flex flex-col gap-1 items-start sm:flex-row sm:items-baseline sm:gap-4">
+          <div className="flex flex-col gap-1 items-start sm:flex-row sm:items-baseline sm:gap-3">
             <div>
               {t.rich('owes', {
                 from: getParticipant(reimbursement.from)?.name ?? '',
@@ -44,15 +84,29 @@ export function ReimbursementList({
                 strong: (chunks) => <strong>{chunks}</strong>,
               })}
             </div>
-            <Button variant="link" asChild className="-mx-4 -my-3">
-              <Link
-                href={`/groups/${groupId}/expenses/create?reimbursement=yes&from=${reimbursement.from}&to=${reimbursement.to}&amount=${reimbursement.amount}`}
+            <div className="flex items-center gap-2">
+              <Button variant="link" asChild className="h-auto p-0">
+                <Link
+                  href={`/groups/${groupId}/expenses/create?reimbursement=yes&from=${reimbursement.from}&to=${reimbursement.to}&amount=${reimbursement.amount}`}
+                >
+                  {t('markAsPaid')}
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground"
+                onClick={() => handleRemind(reimbursement)}
               >
-                {t('markAsPaid')}
-              </Link>
-            </Button>
+                <Bell className="h-3 w-3 mr-1" />
+                Remind
+              </Button>
+            </div>
           </div>
-          <div>{formatCurrency(currency, reimbursement.amount, locale)}</div>
+          <div className="font-semibold tabular-nums shrink-0">
+            {formatCurrency(currency, reimbursement.amount, locale)}
+          </div>
         </div>
       ))}
     </div>

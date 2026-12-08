@@ -1,17 +1,17 @@
 {
   "Homepage": {
     "title": "Dalinkitės <strong>išlaidomis</strong> su <strong>draugais ir šeima</strong>",
-    "description": "Sveiki atvykę į jūsų naująją <strong>Split Parth</strong> !",
+    "description": "Sveiki atvykę į jūsų naująją <strong>Splity</strong> !",
     "button": {
       "groups": "Eiti į grupes"
     },
-    "metaTitle": "Split Parth - Dalinkitės išlaidomis su draugais ir šeima"
+    "metaTitle": "Splity - Dalinkitės išlaidomis su draugais ir šeima"
   },
   "Header": {
     "groups": "Grupės"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Išlaidos",
@@ -564,7 +564,7 @@
   },
   "Pwa": {
     "updateTitle": "Galimas atnaujinimas",
-    "updateDescription": "Išleista nauja Split Parth versija.",
+    "updateDescription": "Išleista nauja Splity versija.",
     "reload": "Įkelti iš naujo"
   }
 }

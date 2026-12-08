@@ -1,4 +1,9 @@
 import { createTRPCRouter } from '@/trpc/init'
+import {
+  createExpenseCommentProcedure,
+  deleteExpenseCommentProcedure,
+  listExpenseCommentsProcedure,
+} from '@/trpc/routers/groups/expenses/comments.procedure'
 import { createGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/create.procedure'
 import { deleteGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/delete.procedure'
 import { getGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/get.procedure'
@@ -11,4 +16,9 @@ export const groupExpensesRouter = createTRPCRouter({
   create: createGroupExpenseProcedure,
   update: updateGroupExpenseProcedure,
   delete: deleteGroupExpenseProcedure,
+  comments: createTRPCRouter({
+    list: listExpenseCommentsProcedure,
+    create: createExpenseCommentProcedure,
+    delete: deleteExpenseCommentProcedure,
+  }),
 })

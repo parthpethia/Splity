@@ -73,7 +73,9 @@ export function formatCurrency(
   locale: string,
   fractions?: boolean,
 ) {
-  const format = new Intl.NumberFormat(locale, {
+  const effectiveLocale =
+    currency.code === 'INR' && locale.startsWith('en') ? 'en-IN' : locale
+  const format = new Intl.NumberFormat(effectiveLocale, {
     minimumFractionDigits: currency.decimal_digits,
     maximumFractionDigits: currency.decimal_digits,
     style: 'currency',

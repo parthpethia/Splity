@@ -41,10 +41,10 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
         <CardTitle className="text-2xl font-bold">
-          Sign in to Split Parth
+          Sign in to Splity
         </CardTitle>
         <CardDescription>
-          Access your expense groups securely across web and Android.
+          Free expense sharing with friends and family across web and Android.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

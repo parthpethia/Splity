@@ -1,14 +1,14 @@
 {
   "Homepage": {
-    "title": "Share <strong>Expenses</strong> with <strong>Friends & Family</strong>",
-    "metaTitle": "Split Parth · Share Expenses with Friends & Family",
-    "description": "Welcome to <strong>Split Parth</strong> — share expenses effortlessly with friends and family.",
+    "title": "Split expenses <strong>equally</strong> with <strong>Friends & Family</strong>",
+    "metaTitle": "Splity · Free Expense Sharing for Friends & Family",
+    "description": "<strong>Splity</strong> is 100% free forever. Just sign in to split bills equally, track balances with friends and groups, simplify debts, and settle up effortlessly — with zero ads or paywalls.",
     "button": {
-      "groups": "Go to groups"
+      "groups": "Open dashboard"
     }
   },
   "Header": {
-    "groups": "Groups"
+    "groups": "Dashboard"
   },
   "Errors": {
     "title": "Something went wrong",
@@ -18,7 +18,7 @@
     "retry": "Try again"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Splity · 100% Free Splitwise Alternative for Friends & Family"
   },
   "Expenses": {
     "title": "Expenses",
@@ -112,22 +112,22 @@
     "title": "Group information",
     "NameField": {
       "label": "Group name",
-      "placeholder": "Summer vacations",
+      "placeholder": "Goa Trip · Flatmates",
       "description": "Enter a name for your group."
     },
     "InformationField": {
       "label": "Group information",
-      "placeholder": "What information is relevant to group participants?"
+      "placeholder": "UPI IDs, trip itinerary, or house rules for the group"
     },
     "CurrencyField": {
       "label": "Currency symbol",
-      "placeholder": "$, €, £…",
+      "placeholder": "₹, $, €, £…",
       "description": "We’ll use it to display amounts."
     },
     "CurrencyCodeField": {
       "label": "Main currency",
       "createDescription": "All amounts and balances will be in this currency.",
-      "editDescription": "All amounts and balances will be in this currency. Changing this will NOT convert expenses already entered, except when the currency has different \"minor units\" than the current one (e.g. changing from US Dollar to Japanese Yen)",
+      "editDescription": "All amounts and balances will be in this currency. Changing this will NOT convert expenses already entered, except when the currency has different \"minor units\" than the current one (e.g. changing from Indian Rupee to Japanese Yen)",
       "customOption": "Custom"
     },
     "Participants": {
@@ -136,9 +136,9 @@
       "protectedParticipant": "This participant is part of expenses, and can not be removed.",
       "new": "New",
       "add": "Add participant",
-      "John": "John",
-      "Jane": "Jane",
-      "Jack": "Jack"
+      "John": "Aarav",
+      "Jane": "Priya",
+      "Jack": "Rohan"
     },
     "Settings": {
       "title": "Local settings",
@@ -213,7 +213,7 @@
       "edit": "Edit expense",
       "TitleField": {
         "label": "Expense title",
-        "placeholder": "Monday evening restaurant",
+        "placeholder": "Dinner at Spice Route",
         "description": "Enter a description for the expense."
       },
       "DateField": {
@@ -449,6 +449,7 @@
     "expenseCreated": "Expense <em>{expense}</em> created by <strong>{participant}</strong>.",
     "expenseUpdated": "Expense <em>{expense}</em> updated by <strong>{participant}</strong>.",
     "expenseDeleted": "Expense <em>{expense}</em> deleted by <strong>{participant}</strong>.",
+    "expenseCommented": "<strong>{participant}</strong> commented on <em>{expense}</em>.",
     "Groups": {
       "today": "Today",
       "yesterday": "Yesterday",
@@ -503,6 +504,9 @@
     "paidForMin1": "The expense must be paid for at least one participant.",
     "noZeroShares": "All shares must be higher than 0.",
     "amountSum": "The amounts add up to {sum}, {difference} {direction, select, over {more} other {less}} than the expense amount ({amount}).",
+    "payersAmountSum": "The amounts paid must add up to the expense amount.",
+    "invalidEmail": "Please enter a valid email address.",
+    "max2000": "Enter at most 2,000 characters.",
     "percentageSum": "The percentages add up to {sum}%, {difference}% {direction, select, over {more} other {less}} than 100%."
   },
   "Categories": {
@@ -589,7 +593,7 @@
   },
   "Pwa": {
     "updateTitle": "Update available",
-    "updateDescription": "A new version of Split Parth is available.",
+    "updateDescription": "A new version of Splity is available.",
     "reload": "Reload"
   }
 }

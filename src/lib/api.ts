@@ -1,33 +1,68 @@
 import {
   ActivityType,
   Expense,
+  Prisma,
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import { getBalances, getPairwiseReimbursements } from '@/lib/balances'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
-import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
+import { ExpenseFormValues, FriendFormValues, GroupFormValues } from '@/lib/schemas'
 
 // Re-exported for backwards compatibility with existing server-side importers.
 export { randomId }
 
-export async function createGroup(groupFormValues: GroupFormValues) {
+export async function createGroup(
+  groupFormValues: GroupFormValues,
+  owner?: { userId: string; email?: string | null },
+) {
+  const groupId = randomId()
+  const participantsData = groupFormValues.participants.map((p, index) => {
+    const isOwner = owner && (p.userId === owner.userId || index === 0 && !groupFormValues.participants.some((x) => x.userId === owner.userId))
+    return {
+      id: randomId(),
+      name: p.name,
+      email: p.email || (isOwner ? owner?.email ?? null : null),
+      userId: p.userId ?? (isOwner ? owner?.userId ?? null : null),
+    }
+  })
+
+  const userIdsToLink = Array.from(
+    new Set([
+      ...(owner ? [owner.userId] : []),
+      ...participantsData.map((p) => p.userId).filter((id): id is string => Boolean(id)),
+    ]),
+  )
+
   return prisma.group.create({
     data: {
-      id: randomId(),
+      id: groupId,
       name: groupFormValues.name,
       information: groupFormValues.information,
-      currency: groupFormValues.currency,
-      currencyCode: groupFormValues.currencyCode,
+      currency: groupFormValues.currency || '₹',
+      currencyCode: groupFormValues.currencyCode ?? 'INR',
+      groupType: groupFormValues.groupType ?? 'other',
+      simplifyDebts: groupFormValues.simplifyDebts ?? true,
+      createdByUserId: owner?.userId ?? null,
       participants: {
         createMany: {
-          data: groupFormValues.participants.map(({ name }) => ({
-            id: randomId(),
-            name,
-          })),
+          data: participantsData,
         },
       },
+      ...(userIdsToLink.length > 0
+        ? {
+            userGroups: {
+              createMany: {
+                data: userIdsToLink.map((userId) => ({
+                  id: randomId(),
+                  userId,
+                })),
+              },
+            },
+          }
+        : {}),
     },
     include: { participants: true },
   })
@@ -48,6 +83,7 @@ export async function createExpense(
   for (const participant of [
     expenseFormValues.paidBy,
     ...expenseFormValues.paidFor.map((p) => p.participant),
+    ...(expenseFormValues.payers?.map((p) => p.participant) ?? []),
   ]) {
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
@@ -88,6 +124,18 @@ export async function createExpense(
             }
           : {}),
       },
+      ...(expenseFormValues.payers && expenseFormValues.payers.length > 0
+        ? {
+            payers: {
+              createMany: {
+                data: expenseFormValues.payers.map((payer) => ({
+                  participantId: payer.participant,
+                  amount: Number(payer.amount),
+                })),
+              },
+            },
+          }
+        : {}),
       paidFor: {
         createMany: {
           data: expenseFormValues.paidFor.map((paidFor) => ({
@@ -108,6 +156,9 @@ export async function createExpense(
         },
       },
       notes: expenseFormValues.notes,
+      ...(expenseFormValues.items
+        ? { items: expenseFormValues.items as Prisma.InputJsonValue }
+        : {}),
     },
   })
 }
@@ -223,6 +274,7 @@ export async function updateExpense(
   for (const participant of [
     expenseFormValues.paidBy,
     ...expenseFormValues.paidFor.map((p) => p.participant),
+    ...(expenseFormValues.payers?.map((p) => p.participant) ?? []),
   ]) {
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
@@ -350,6 +402,22 @@ export async function updateExpense(
           })),
       },
       notes: expenseFormValues.notes,
+      ...(expenseFormValues.items !== undefined
+        ? { items: expenseFormValues.items as Prisma.InputJsonValue }
+        : {}),
+      ...(expenseFormValues.payers !== undefined
+        ? {
+            payers: {
+              deleteMany: {},
+              createMany: {
+                data: expenseFormValues.payers.map((payer) => ({
+                  participantId: payer.participant,
+                  amount: Number(payer.amount),
+                })),
+              },
+            },
+          }
+        : {}),
     },
   })
 }
@@ -371,6 +439,12 @@ export async function updateGroup(
       information: groupFormValues.information,
       currency: groupFormValues.currency,
       currencyCode: groupFormValues.currencyCode,
+      ...(groupFormValues.groupType !== undefined
+        ? { groupType: groupFormValues.groupType }
+        : {}),
+      ...(groupFormValues.simplifyDebts !== undefined
+        ? { simplifyDebts: groupFormValues.simplifyDebts }
+        : {}),
       participants: {
         deleteMany: existingGroup.participants.filter(
           (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
@@ -381,6 +455,12 @@ export async function updateGroup(
             where: { id: participant.id },
             data: {
               name: participant.name,
+              ...(participant.email !== undefined
+                ? { email: participant.email || null }
+                : {}),
+              ...(participant.userId !== undefined
+                ? { userId: participant.userId || null }
+                : {}),
             },
           })),
         createMany: {
@@ -389,6 +469,8 @@ export async function updateGroup(
             .map((participant) => ({
               id: randomId(),
               name: participant.name,
+              email: participant.email || null,
+              userId: participant.userId || null,
             })),
         },
       },
@@ -409,9 +491,58 @@ export async function getCategories() {
 
 export async function getGroupExpenses(
   groupId: string,
-  options?: { offset?: number; length?: number; filter?: string },
+  options?: {
+    offset?: number
+    length?: number
+    filter?: string
+    categoryId?: number
+    participantId?: string
+    type?: 'all' | 'expenses' | 'reimbursements' | 'recurring'
+    sort?: 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc'
+  },
 ) {
-  await createRecurringExpenses()
+  await createRecurringExpenses([groupId])
+
+  const where: Prisma.ExpenseWhereInput = {
+    groupId,
+    // Search matches the title or the notes (#601).
+    OR: options?.filter
+      ? [
+          { title: { contains: options.filter, mode: 'insensitive' } },
+          { notes: { contains: options.filter, mode: 'insensitive' } },
+        ]
+      : undefined,
+    ...(options?.categoryId !== undefined
+      ? { categoryId: options.categoryId }
+      : {}),
+    ...(options?.type === 'expenses' ? { isReimbursement: false } : {}),
+    ...(options?.type === 'reimbursements' ? { isReimbursement: true } : {}),
+    ...(options?.type === 'recurring'
+      ? { recurrenceRule: { not: RecurrenceRule.NONE } }
+      : {}),
+    ...(options?.participantId
+      ? {
+          AND: [
+            {
+              OR: [
+                { paidById: options.participantId },
+                { payers: { some: { participantId: options.participantId } } },
+                { paidFor: { some: { participantId: options.participantId } } },
+              ],
+            },
+          ],
+        }
+      : {}),
+  }
+
+  const orderBy: Prisma.ExpenseOrderByWithRelationInput[] =
+    options?.sort === 'date_asc'
+      ? [{ expenseDate: 'asc' }, { createdAt: 'asc' }]
+      : options?.sort === 'amount_desc'
+        ? [{ amount: 'desc' }, { expenseDate: 'desc' }]
+        : options?.sort === 'amount_asc'
+          ? [{ amount: 'asc' }, { expenseDate: 'desc' }]
+          : [{ expenseDate: 'desc' }, { createdAt: 'desc' }]
 
   return prisma.expense.findMany({
     select: {
@@ -423,7 +554,16 @@ export async function getGroupExpenses(
       isReimbursement: true,
       originalAmount: true,
       originalCurrency: true,
+      items: true,
+      notes: true,
       paidBy: { select: { id: true, name: true } },
+      payers: {
+        select: {
+          participantId: true,
+          amount: true,
+          participant: { select: { id: true, name: true } },
+        },
+      },
       paidFor: {
         select: {
           participant: { select: { id: true, name: true } },
@@ -433,19 +573,10 @@ export async function getGroupExpenses(
       splitMode: true,
       recurrenceRule: true,
       title: true,
-      _count: { select: { documents: true } },
+      _count: { select: { documents: true, comments: true } },
     },
-    where: {
-      groupId,
-      // Search matches the title or the notes (#601).
-      OR: options?.filter
-        ? [
-            { title: { contains: options.filter, mode: 'insensitive' } },
-            { notes: { contains: options.filter, mode: 'insensitive' } },
-          ]
-        : undefined,
-    },
-    orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }],
+    where,
+    orderBy,
     skip: options && options.offset,
     take: options && options.length,
   })
@@ -465,7 +596,7 @@ export async function getGroupExpenseCount(groupId: string) {
  * stats (#508).
  */
 export async function getActiveRecurringExpenses(groupId: string) {
-  await createRecurringExpenses()
+  await createRecurringExpenses([groupId])
 
   return prisma.expense.findMany({
     select: {
@@ -491,9 +622,15 @@ export async function getExpense(groupId: string, expenseId: string) {
     where: { id: expenseId },
     include: {
       paidBy: true,
+      payers: {
+        include: { participant: true },
+      },
       paidFor: true,
       category: true,
       documents: true,
+      comments: {
+        orderBy: { createdAt: 'asc' },
+      },
       recurringExpenseLink: true,
     },
   })
@@ -544,7 +681,9 @@ export async function logActivity(
   })
 }
 
-async function createRecurringExpenses() {
+async function createRecurringExpenses(groupIds?: string[]) {
+  if (groupIds && groupIds.length === 0) return
+
   const localDate = new Date() // Current local date
   const utcDateFromLocal = new Date(
     Date.UTC(
@@ -560,6 +699,9 @@ async function createRecurringExpenses() {
   const recurringExpenseLinksWithExpensesToCreate =
     await prisma.recurringExpenseLink.findMany({
       where: {
+        ...(groupIds && groupIds.length > 0
+          ? { groupId: { in: groupIds } }
+          : {}),
         nextExpenseCreatedAt: null,
         nextExpenseDate: {
           lte: utcDateFromLocal,
@@ -608,8 +750,15 @@ async function createRecurringExpenses() {
         paidBy,
         paidFor,
         documents,
+        payers,
+        comments,
+        items,
         ...destructeredCurrentExpenseRecord
-      } = currentExpenseRecord
+      } = currentExpenseRecord as typeof currentExpenseRecord & {
+        payers?: { participantId: string; amount: number }[]
+        comments?: unknown[]
+        items?: Prisma.InputJsonValue | null
+      }
 
       // Use a transacton to ensure that the only one expense is created for the RecurringExpenseLink
       // just in case two clients are processing the same RecurringExpenseLink at the same time
@@ -618,8 +767,21 @@ async function createRecurringExpenses() {
           const newExpense = await transaction.expense.create({
             data: {
               ...destructeredCurrentExpenseRecord,
+              ...(items !== null && items !== undefined ? { items } : {}),
               categoryId: currentExpenseRecord.categoryId,
               paidById: currentExpenseRecord.paidById,
+              ...(payers && payers.length > 0
+                ? {
+                    payers: {
+                      createMany: {
+                        data: payers.map((payer) => ({
+                          participantId: payer.participantId,
+                          amount: payer.amount,
+                        })),
+                      },
+                    },
+                  }
+                : {}),
               paidFor: {
                 createMany: {
                   data: currentExpenseRecord.paidFor.map((paidFor) => ({
@@ -717,4 +879,536 @@ function createPayloadForNewRecurringExpenseLink(
   }
 
   return recurringExpenseLinkPayload as RecurringExpenseLink
+}
+
+export async function ensureUserGroup(
+  userId: string,
+  groupId: string,
+  options?: { isStarred?: boolean; isArchived?: boolean },
+) {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: { id: true, isDirect: true },
+  })
+  if (!group || group.isDirect) return null
+
+  return prisma.userGroup.upsert({
+    where: { userId_groupId: { userId, groupId } },
+    create: {
+      id: randomId(),
+      userId,
+      groupId,
+      isStarred: options?.isStarred ?? false,
+      isArchived: options?.isArchived ?? false,
+    },
+    update: {
+      ...(options?.isStarred !== undefined
+        ? { isStarred: options.isStarred }
+        : {}),
+      ...(options?.isArchived !== undefined
+        ? { isArchived: options.isArchived }
+        : {}),
+    },
+  })
+}
+
+export async function removeUserGroup(userId: string, groupId: string) {
+  await prisma.userGroup.deleteMany({
+    where: { userId, groupId },
+  })
+}
+
+export async function claimGroupParticipant(
+  userId: string,
+  groupId: string,
+  participantId: string | null,
+  email?: string | null,
+) {
+  await prisma.$transaction(async (tx) => {
+    await tx.participant.updateMany({
+      where: { groupId, userId },
+      data: { userId: null },
+    })
+
+    if (participantId) {
+      await tx.participant.updateMany({
+        where: { id: participantId, groupId },
+        data: {
+          userId,
+          ...(email ? { email } : {}),
+        },
+      })
+    }
+  })
+
+  await ensureUserGroup(userId, groupId)
+}
+
+export async function updateGroupSimplifyDebts(
+  groupId: string,
+  simplifyDebts: boolean,
+  participantId?: string,
+) {
+  const group = await prisma.group.update({
+    where: { id: groupId },
+    data: { simplifyDebts },
+  })
+  await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
+  return group
+}
+
+async function getExpensesForGroupsBatched(groupIds: string[]) {
+  const map = new Map<
+    string,
+    NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>
+  >()
+  if (groupIds.length === 0) return map
+
+  await createRecurringExpenses(groupIds)
+
+  const expenses = await prisma.expense.findMany({
+    select: {
+      id: true,
+      groupId: true,
+      amount: true,
+      isReimbursement: true,
+      splitMode: true,
+      paidBy: { select: { id: true, name: true } },
+      payers: {
+        select: {
+          participantId: true,
+          amount: true,
+          participant: { select: { id: true, name: true } },
+        },
+      },
+      paidFor: {
+        select: {
+          participant: { select: { id: true, name: true } },
+          shares: true,
+        },
+      },
+    },
+    where: { groupId: { in: groupIds } },
+  })
+
+  for (const exp of expenses) {
+    const list = map.get(exp.groupId) ?? []
+    list.push(exp as unknown as NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>[number])
+    map.set(exp.groupId, list)
+  }
+  return map
+}
+
+export async function getUserDashboardGroups(
+  userId: string,
+  extraGroupIds: string[] = [],
+) {
+  const userGroupRows = await prisma.userGroup.findMany({
+    where: { userId },
+  })
+  const userGroupMap = new Map(userGroupRows.map((ug) => [ug.groupId, ug]))
+
+  const groups = await prisma.group.findMany({
+    where: {
+      isDirect: false,
+      OR: [
+        { userGroups: { some: { userId } } },
+        { participants: { some: { userId } } },
+        { createdByUserId: userId },
+        ...(extraGroupIds.length > 0 ? [{ id: { in: extraGroupIds } }] : []),
+      ],
+    },
+    include: {
+      participants: true,
+      _count: { select: { participants: true, expenses: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  // Auto-sync any groups discovered via participant/creator/localStorage into UserGroup
+  const missingIds = groups
+    .map((g) => g.id)
+    .filter((id) => !userGroupMap.has(id))
+  if (missingIds.length > 0) {
+    await prisma.userGroup.createMany({
+      data: missingIds.map((groupId) => ({
+        id: randomId(),
+        userId,
+        groupId,
+      })),
+      skipDuplicates: true,
+    })
+  }
+
+  const linkedGroupIds = groups
+    .filter((g) => g.participants.some((p) => p.userId === userId))
+    .map((g) => g.id)
+  const expensesByGroup = await getExpensesForGroupsBatched(linkedGroupIds)
+
+  return groups.map((group) => {
+    const ug = userGroupMap.get(group.id)
+    const myParticipant = group.participants.find((p) => p.userId === userId)
+    let myBalance: number | null = null
+    if (myParticipant) {
+      const expenses = expensesByGroup.get(group.id) ?? []
+      const balances = getBalances(expenses)
+      myBalance = balances[myParticipant.id]?.total ?? 0
+    }
+    return {
+      id: group.id,
+      name: group.name,
+      currency: group.currency,
+      currencyCode: group.currencyCode,
+      groupType: group.groupType,
+      simplifyDebts: group.simplifyDebts,
+      createdAt: group.createdAt.toISOString(),
+      deleteAt: group.deleteAt ? group.deleteAt.toISOString() : null,
+      participantCount: group._count.participants,
+      expenseCount: group._count.expenses,
+      participants: group.participants,
+      isStarred: ug?.isStarred ?? false,
+      isArchived: ug?.isArchived ?? false,
+      myParticipantId: myParticipant?.id ?? null,
+      myBalance,
+    }
+  })
+}
+
+export async function listExpenseComments(expenseId: string) {
+  return prisma.expenseComment.findMany({
+    where: { expenseId },
+    orderBy: { createdAt: 'asc' },
+  })
+}
+
+export async function createExpenseComment(
+  groupId: string,
+  expenseId: string,
+  input: {
+    userId?: string | null
+    participantId?: string | null
+    authorName: string
+    content: string
+  },
+) {
+  const expense = await prisma.expense.findFirst({
+    where: { id: expenseId, groupId },
+    select: { id: true, title: true },
+  })
+  if (!expense) throw new Error('Expense not found')
+
+  const comment = await prisma.expenseComment.create({
+    data: {
+      id: randomId(),
+      expenseId,
+      userId: input.userId ?? null,
+      participantId: input.participantId ?? null,
+      authorName: input.authorName,
+      content: input.content,
+    },
+  })
+
+  await logActivity(groupId, ActivityType.COMMENT_EXPENSE, {
+    participantId: input.participantId ?? undefined,
+    expenseId,
+    data: expense.title,
+  })
+
+  return comment
+}
+
+export async function deleteExpenseComment(
+  commentId: string,
+  userId: string,
+) {
+  const comment = await prisma.expenseComment.findUnique({
+    where: { id: commentId },
+  })
+  if (!comment) throw new Error('Comment not found')
+  if (comment.userId && comment.userId !== userId) {
+    throw new Error('Not authorized to delete this comment')
+  }
+  await prisma.expenseComment.delete({ where: { id: commentId } })
+}
+
+async function lookupProfileByEmail(email: string): Promise<{
+  id: string
+  full_name: string | null
+} | null> {
+  try {
+    const rows = await prisma.$queryRaw<{ id: string; full_name: string | null }[]>`
+      SELECT id::text, full_name FROM public.profiles WHERE lower(email) = lower(${email}) LIMIT 1
+    `
+    return rows[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function addFriend(
+  userId: string,
+  userFullName: string,
+  userEmail: string | null,
+  input: FriendFormValues,
+) {
+  const cleanEmail = input.email?.trim() || null
+  const matchedProfile = cleanEmail
+    ? await lookupProfileByEmail(cleanEmail)
+    : null
+  const friendUserId =
+    matchedProfile && matchedProfile.id !== userId ? matchedProfile.id : null
+
+  const existing = await prisma.friend.findFirst({
+    where: {
+      userId,
+      OR: [
+        ...(friendUserId ? [{ friendUserId }] : []),
+        ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
+      ],
+    },
+  })
+  if (existing) return existing
+
+  const directGroupId = randomId()
+  const myParticipantId = randomId()
+  const friendParticipantId = randomId()
+
+  await prisma.group.create({
+    data: {
+      id: directGroupId,
+      name: `${userFullName} & ${input.name}`,
+      currency: '₹',
+      currencyCode: 'INR',
+      groupType: 'friends',
+      isDirect: true,
+      simplifyDebts: true,
+      createdByUserId: userId,
+      participants: {
+        createMany: {
+          data: [
+            {
+              id: myParticipantId,
+              name: userFullName,
+              userId,
+              email: userEmail,
+            },
+            {
+              id: friendParticipantId,
+              name: input.name,
+              userId: friendUserId,
+              email: cleanEmail,
+            },
+          ],
+        },
+      },
+    },
+  })
+
+  return prisma.friend.create({
+    data: {
+      id: randomId(),
+      userId,
+      friendUserId,
+      name: input.name,
+      email: cleanEmail,
+      directGroupId,
+    },
+  })
+}
+
+export async function listFriends(userId: string) {
+  const [friends, sharedGroups] = await Promise.all([
+    prisma.friend.findMany({
+      where: { userId },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.group.findMany({
+      where: {
+        isDirect: false,
+        participants: { some: { userId } },
+      },
+      include: { participants: true },
+    }),
+  ])
+
+  const directGroupIds = friends
+    .map((f) => f.directGroupId)
+    .filter((id): id is string => Boolean(id))
+
+  const [directGroups, expensesByGroup] = await Promise.all([
+    directGroupIds.length > 0
+      ? prisma.group.findMany({
+          where: { id: { in: directGroupIds } },
+          include: { participants: true },
+        })
+      : Promise.resolve([]),
+    getExpensesForGroupsBatched([
+      ...directGroupIds,
+      ...sharedGroups.map((g) => g.id),
+    ]),
+  ])
+
+  const directGroupMap = new Map(directGroups.map((g) => [g.id, g]))
+
+  const sharedGroupPairs = new Map<
+    string,
+    {
+      group: (typeof sharedGroups)[number]
+      myParticipantId: string
+      pairwise: ReturnType<typeof getPairwiseReimbursements>
+    }
+  >()
+
+  for (const group of sharedGroups) {
+    const me = group.participants.find((p) => p.userId === userId)
+    if (!me) continue
+    const expenses = expensesByGroup.get(group.id) ?? []
+    sharedGroupPairs.set(group.id, {
+      group,
+      myParticipantId: me.id,
+      pairwise: getPairwiseReimbursements(expenses),
+    })
+  }
+
+  return friends.map((friend) => {
+    const currencyBuckets = new Map<
+      string,
+      { currency: string; currencyCode: string | null; amount: number }
+    >()
+
+    const addBucket = (
+      currency: string,
+      currencyCode: string | null,
+      amount: number,
+    ) => {
+      if (amount === 0) return
+      const key = currencyCode || `custom:${currency}`
+      const existing = currencyBuckets.get(key)
+      if (existing) {
+        existing.amount += amount
+      } else {
+        currencyBuckets.set(key, { currency, currencyCode, amount })
+      }
+    }
+
+    if (friend.directGroupId) {
+      const directGroup = directGroupMap.get(friend.directGroupId)
+      if (directGroup) {
+        const me = directGroup.participants.find((p) => p.userId === userId)
+        if (me) {
+          const expenses = expensesByGroup.get(directGroup.id) ?? []
+          const balances = getBalances(expenses)
+          const net = balances[me.id]?.total ?? 0
+          addBucket(directGroup.currency, directGroup.currencyCode, net)
+        }
+      }
+    }
+
+    // Check shared groups where friend appears by friendUserId, email, or exact name
+    for (const {
+      group,
+      myParticipantId,
+      pairwise,
+    } of sharedGroupPairs.values()) {
+      const friendParticipant = group.participants.find(
+        (p) =>
+          p.id !== myParticipantId &&
+          ((friend.friendUserId && p.userId === friend.friendUserId) ||
+            (friend.email &&
+              p.email &&
+              p.email.toLowerCase() === friend.email.toLowerCase()) ||
+            p.name.toLowerCase() === friend.name.toLowerCase()),
+      )
+      if (friendParticipant) {
+        let bilateral = 0
+        for (const edge of pairwise) {
+          if (edge.from === friendParticipant.id && edge.to === myParticipantId) {
+            bilateral += edge.amount
+          } else if (
+            edge.from === myParticipantId &&
+            edge.to === friendParticipant.id
+          ) {
+            bilateral -= edge.amount
+          }
+        }
+        addBucket(group.currency, group.currencyCode, bilateral)
+      }
+    }
+
+    return {
+      ...friend,
+      balances: [...currencyBuckets.values()],
+    }
+  })
+}
+
+export async function getFriendDetails(userId: string, friendId: string) {
+  const friend = await prisma.friend.findFirst({
+    where: { id: friendId, userId },
+  })
+  if (!friend) return null
+
+  const directGroup = friend.directGroupId
+    ? await getGroup(friend.directGroupId)
+    : null
+  const directExpenses = friend.directGroupId
+    ? await getGroupExpenses(friend.directGroupId)
+    : []
+
+  return {
+    friend,
+    directGroup,
+    directExpenses,
+  }
+}
+
+export async function removeFriend(userId: string, friendId: string) {
+  await prisma.friend.deleteMany({
+    where: { id: friendId, userId },
+  })
+}
+
+export async function getAllUserActivities(
+  userId: string,
+  options?: { offset?: number; length?: number },
+) {
+  const groups = await prisma.group.findMany({
+    where: {
+      OR: [
+        { userGroups: { some: { userId } } },
+        { participants: { some: { userId } } },
+        { createdByUserId: userId },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      isDirect: true,
+      participants: { select: { id: true, name: true } },
+    },
+  })
+
+  if (groups.length === 0) return []
+  const groupIds = groups.map((g) => g.id)
+  const groupMap = new Map(groups.map((g) => [g.id, g]))
+
+  const activities = await prisma.activity.findMany({
+    where: { groupId: { in: groupIds } },
+    orderBy: [{ time: 'desc' }],
+    skip: options?.offset,
+    take: options?.length,
+  })
+
+  return activities.map((activity) => {
+    const group = groupMap.get(activity.groupId)
+    const participant = group?.participants.find(
+      (p) => p.id === activity.participantId,
+    )
+    return {
+      ...activity,
+      groupName: group?.name ?? 'Group',
+      isDirect: group?.isDirect ?? false,
+      participantName: participant?.name ?? null,
+    }
+  })
 }

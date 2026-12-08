@@ -1,5 +1,6 @@
 'use client'
 
+import { ExpenseComments } from '@/components/expense-comments'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
@@ -37,32 +38,35 @@ export function EditExpenseForm({
   if (!group || !categories || !expense) return null
 
   return (
-    <ExpenseForm
-      group={group}
-      expense={expense}
-      categories={categories}
-      onSubmit={async (expenseFormValues, participantId) => {
-        await updateExpenseMutateAsync({
-          expenseId,
-          groupId,
-          expenseFormValues,
-          participantId,
-        })
-        utils.groups.expenses.invalidate()
-        utils.groups.stats.invalidate()
-        router.push(`/groups/${group.id}`)
-      }}
-      onDelete={async (participantId) => {
-        await deleteExpenseMutateAsync({
-          expenseId,
-          groupId,
-          participantId,
-        })
-        utils.groups.expenses.invalidate()
-        utils.groups.stats.invalidate()
-        router.push(`/groups/${group.id}`)
-      }}
-      runtimeFeatureFlags={runtimeFeatureFlags}
-    />
+    <>
+      <ExpenseForm
+        group={group}
+        expense={expense}
+        categories={categories}
+        onSubmit={async (expenseFormValues, participantId) => {
+          await updateExpenseMutateAsync({
+            expenseId,
+            groupId,
+            expenseFormValues,
+            participantId,
+          })
+          utils.groups.expenses.invalidate()
+          utils.groups.stats.invalidate()
+          router.push(`/groups/${group.id}`)
+        }}
+        onDelete={async (participantId) => {
+          await deleteExpenseMutateAsync({
+            expenseId,
+            groupId,
+            participantId,
+          })
+          utils.groups.expenses.invalidate()
+          utils.groups.stats.invalidate()
+          router.push(`/groups/${group.id}`)
+        }}
+        runtimeFeatureFlags={runtimeFeatureFlags}
+      />
+      <ExpenseComments groupId={groupId} expenseId={expenseId} />
+    </>
   )
 }

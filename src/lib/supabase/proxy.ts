@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getSupabaseConfig } from './config'
 
-const PROTECTED_PAGE_PREFIXES = ['/groups', '/account']
+const PROTECTED_PAGE_PREFIXES = ['/groups', '/friends', '/account']
 const PROTECTED_API_PREFIXES = ['/api/trpc', '/api/s3-upload']
 const AUTH_PAGE_PATHS = ['/login', '/signup']
 

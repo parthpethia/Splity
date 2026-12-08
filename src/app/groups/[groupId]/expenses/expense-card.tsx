@@ -8,7 +8,7 @@ import { Locale } from '@/i18n/request'
 import { getGroupExpenses } from '@/lib/api'
 import { Currency, getCurrency } from '@/lib/currency'
 import { cn, formatCurrency, formatDateOnly } from '@/lib/utils'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, MessageSquare, Repeat } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -37,9 +37,14 @@ function Participants({
       ))
     )
 
+  const paidByLabel =
+    expense.payers && expense.payers.length > 1
+      ? `${expense.payers.map((p) => p.participant.name).join(' & ')}`
+      : expense.paidBy.name
+
   const participants = t.rich(key, {
     strong: (chunks) => <strong>{chunks}</strong>,
-    paidBy: expense.paidBy.name,
+    paidBy: paidByLabel,
     paidFor: () => paidFor,
     forCount: expense.paidFor.length,
   })
@@ -115,8 +120,22 @@ export function ExpenseCard({
             {originalAmount}
           </div>
         )}
-        <div className="text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <DocumentsCount count={expense._count.documents} />
+          {expense._count.comments > 0 && (
+            <span className="inline-flex items-center gap-0.5">
+              <MessageSquare className="w-3 h-3" />
+              {expense._count.comments}
+            </span>
+          )}
+          {expense.recurrenceRule && expense.recurrenceRule !== 'NONE' && (
+            <span
+              className="inline-flex items-center"
+              title={`Repeats ${expense.recurrenceRule.toLowerCase()}`}
+            >
+              <Repeat className="w-3 h-3" />
+            </span>
+          )}
         </div>
         <div className="text-xs text-muted-foreground">
           {formatDateOnly(expense.expenseDate, locale, { dateStyle: 'medium' })}

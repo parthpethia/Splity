@@ -1,5 +1,5 @@
 /*
- * Split Parth service worker.
+ * Splity service worker.
  *
  * A lightweight, dependency-free service worker that caches static assets to
  * save bandwidth and improve load performance, while always serving fresh data
@@ -17,10 +17,10 @@
  * Bump CACHE_VERSION to invalidate all previously cached content on deploy.
  */
 
-const CACHE_VERSION = 'v1'
-const PRECACHE = `split-parth-precache-${CACHE_VERSION}`
-const RUNTIME = `split-parth-runtime-${CACHE_VERSION}`
-const IMAGE_CACHE = `split-parth-images-${CACHE_VERSION}`
+const CACHE_VERSION = 'v2'
+const PRECACHE = `splity-precache-${CACHE_VERSION}`
+const RUNTIME = `splity-runtime-${CACHE_VERSION}`
+const IMAGE_CACHE = `splity-images-${CACHE_VERSION}`
 
 const OFFLINE_URL = '/offline.html'
 

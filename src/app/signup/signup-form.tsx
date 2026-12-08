@@ -29,10 +29,10 @@ export function SignupForm({ nextPath }: { nextPath: string }) {
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
         <CardTitle className="text-2xl font-bold">
-          Create your account
+          Create your free Splity account
         </CardTitle>
         <CardDescription>
-          Join Split Parth to create and manage shared expense groups.
+          Join Splity to split bills equally with friends and family — free forever.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -56,7 +56,7 @@ export function SignupForm({ nextPath }: { nextPath: string }) {
               id="fullName"
               name="fullName"
               type="text"
-              placeholder="Parth Pethia"
+              placeholder="Aarav Mehta"
               autoComplete="name"
               required
             />

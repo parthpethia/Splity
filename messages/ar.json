@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "مشاركة <strong>المصاريف</strong> مع <strong>الأصدقاء والعائلة</strong>",
-    "description": "مرحبًا بك في تطبيق <strong>Split Parth</strong> الخاص بك!",
+    "description": "مرحبًا بك في تطبيق <strong>Splity</strong> الخاص بك!",
     "button": {
       "groups": "الذهاب إلى المجموعات"
     }
@@ -10,7 +10,7 @@
     "groups": "المجموعات"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "المصاريف",

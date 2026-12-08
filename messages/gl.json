@@ -1,8 +1,8 @@
 {
   "Homepage": {
     "title": "Comparte <strong>gastos</strong> con <strong>amigos e familia</strong>",
-    "metaTitle": "Split Parth · Comparte gastos con amigos e familia",
-    "description": "Dámosche a benvida á túa nova instancia de <strong>Split Parth</strong>!",
+    "metaTitle": "Splity · Comparte gastos con amigos e familia",
+    "description": "Dámosche a benvida á túa nova instancia de <strong>Splity</strong>!",
     "button": {
       "groups": "Vai aos grupos"
     }
@@ -11,7 +11,7 @@
     "groups": "Grupos"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Gastos",

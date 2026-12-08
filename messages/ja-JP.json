@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "友達や家族と<strong>費用</strong>を<strong>分担</strong>しよう",
-    "description": "新しい<strong>Split Parth</strong>インスタンスへようこそ！",
+    "description": "新しい<strong>Splity</strong>インスタンスへようこそ！",
     "button": {
       "groups": "グループへ移動"
     }
@@ -10,7 +10,7 @@
     "groups": "グループ"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "支出",
@@ -510,7 +510,7 @@
   },
   "Pwa": {
     "updateTitle": "アップデートが利用可能です",
-    "updateDescription": "Split Parth の新しいバージョンが利用可能です。",
+    "updateDescription": "Splity の新しいバージョンが利用可能です。",
     "reload": "再読み込み"
   }
 }

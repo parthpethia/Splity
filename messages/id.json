@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Bagikan <strong>Pengeluaran</strong> dengan <strong>Teman & Keluarga</strong>",
-    "description": "Selamat datang di instans <strong>Split Parth</strong> yang baru !",
+    "description": "Selamat datang di instans <strong>Splity</strong> yang baru !",
     "button": {
       "groups": "Ke grup"
     }
@@ -10,7 +10,7 @@
     "groups": "Grup"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Pengeluaran",
@@ -451,7 +451,7 @@
   },
   "Pwa": {
     "updateTitle": "Pembaruan tersedia",
-    "updateDescription": "Versi baru Split Parth tersedia.",
+    "updateDescription": "Versi baru Splity tersedia.",
     "reload": "Muat ulang"
   }
 }

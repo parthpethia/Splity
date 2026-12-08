@@ -30,18 +30,30 @@ export function ActiveUserModal({ groupId }: { groupId: string }) {
   const [open, setOpen] = useState(false)
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const { data: groupData } = trpc.groups.get.useQuery({ groupId })
+  const { data: meData } = trpc.me.useQuery()
 
   const group = groupData?.group
 
   useEffect(() => {
     if (!group) return
 
+    // If the signed-in user already owns a participant in this group, auto-select them!
+    if (meData?.user?.id) {
+      const linked = group.participants.find(
+        (p) => p.userId === meData.user.id,
+      )
+      if (linked) {
+        localStorage.setItem(`${group.id}-activeUser`, linked.id)
+        return
+      }
+    }
+
     const tempUser = localStorage.getItem(`newGroup-activeUser`)
     const activeUser = localStorage.getItem(`${group.id}-activeUser`)
     if (!tempUser && !activeUser) {
       setOpen(true)
     }
-  }, [group])
+  }, [group, meData?.user?.id])
 
   function updateOpen(open: boolean) {
     if (!group) return
@@ -103,22 +115,32 @@ function ActiveUserForm({
 }) {
   const t = useTranslations('Expenses.ActiveUserModal')
   const [selected, setSelected] = useState('None')
+  const claimParticipant = trpc.groups.claimParticipant.useMutation()
+  const utils = trpc.useUtils()
 
   return (
     <form
       className={cn('grid items-start gap-4', className)}
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         if (!group) return
 
         event.preventDefault()
         localStorage.setItem(`${group.id}-activeUser`, selected)
+        await claimParticipant
+          .mutateAsync({
+            groupId: group.id,
+            participantId: selected === 'None' ? null : selected,
+          })
+          .catch(() => {})
+        await utils.groups.get.invalidate({ groupId: group.id })
+        await utils.groups.dashboard.invalidate()
         close()
       }}
     >
-      <RadioGroup defaultValue="none" onValueChange={setSelected}>
+      <RadioGroup defaultValue="None" onValueChange={setSelected}>
         <div className="flex flex-col gap-4 my-4">
           <div className="flex items-center space-x-2">
-            <RadioGroupItem value="none" id="none" />
+            <RadioGroupItem value="None" id="none" />
             <Label htmlFor="none" className="italic font-normal flex-1">
               {t('nobody')}
             </Label>

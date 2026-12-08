@@ -27,6 +27,7 @@ export function AddGroupByUrlButton({ reload }: Props) {
   const [pending, setPending] = useState(false)
   const [scanMode, setScanMode] = useState(false)
   const utils = trpc.useUtils()
+  const syncGroup = trpc.groups.sync.useMutation()
 
   const processUrl = async (urlToProcess: string) => {
     // Parse with the URL API rather than building a RegExp from
@@ -58,6 +59,8 @@ export function AddGroupByUrlButton({ reload }: Props) {
       })
       if (group) {
         saveRecentGroup({ id: group.id, name: group.name })
+        await syncGroup.mutateAsync({ groupId: group.id }).catch(() => {})
+        await utils.groups.dashboard.invalidate()
         reload()
         setUrl('')
         setOpen(false)
@@ -79,7 +82,9 @@ export function AddGroupByUrlButton({ reload }: Props) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="secondary">{t('button')}</Button>
+        <Button variant="secondary" size="sm" className="rounded-full">
+          {t('button')}
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         align={isDesktop ? 'end' : 'start'}
@@ -132,7 +137,7 @@ export function AddGroupByUrlButton({ reload }: Props) {
             <Input
               type="url"
               required
-              placeholder="https://splitparth.app/..."
+              placeholder="https://splity.app/groups/..."
               className="flex-1 min-w-[200px] text-base"
               value={url}
               disabled={pending}

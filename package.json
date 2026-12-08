@@ -1,8 +1,8 @@
 {
-  "name": "split-parth",
+  "name": "splity",
   "version": "1.0.0",
-  "author": "Parth Pethia",
-  "description": "Split Parth - Share expenses with friends and family on web and Android. Created by Parth Pethia.",
+  "author": "Splity",
+  "description": "Splity - Free expense sharing with friends and family on web and Android.",
   "private": true,
   "engines": {
     "node": ">=24",

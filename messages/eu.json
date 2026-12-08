@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Partekatu <strong>gastuak lagunekin eta familiarekin</strong>",
-    "description": "Ongi etorri zure <strong>Split Parth</strong> instantzia berrira!",
+    "description": "Ongi etorri zure <strong>Splity</strong> instantzia berrira!",
     "button": {
       "groups": "Joan taldeetara"
     }
@@ -10,7 +10,7 @@
     "groups": "Taldeak"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Gastuak",
@@ -451,7 +451,7 @@
   },
   "Pwa": {
     "updateTitle": "Eguneraketa eskuragarri",
-    "updateDescription": "Split Parth-en bertsio berri bat eskuragarri dago.",
+    "updateDescription": "Splity-en bertsio berri bat eskuragarri dago.",
     "reload": "Birkargatu"
   }
 }

@@ -1,11 +1,11 @@
 {
   "Homepage": {
     "title": "Rannit <strong>ho tispignoù</strong> gant <strong>ho Mignoned & ho Familh</strong>",
-    "metaTitle": "Split Parth · Rannañ Dispignoù gant Mignoned & Familh",
+    "metaTitle": "Splity · Rannañ Dispignoù gant Mignoned & Familh",
     "button": {
       "groups": "Mont d'ar strolladoù"
     },
-    "description": "Donemat deoc'h war hoc'h istañs nevez <strong>Split Parth</strong> !"
+    "description": "Donemat deoc'h war hoc'h istañs nevez <strong>Splity</strong> !"
   },
   "Header": {
     "groups": "Strolladoù"
@@ -18,7 +18,7 @@
     "retry": "Klaskit en-dro"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Dispignoù",

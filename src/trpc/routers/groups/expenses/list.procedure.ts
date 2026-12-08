@@ -9,14 +9,36 @@ export const listGroupExpensesProcedure = protectedProcedure
       cursor: z.number().int().min(0).optional(),
       limit: z.number().int().min(1).max(100).optional(),
       filter: z.string().max(200).optional(),
+      categoryId: z.number().int().optional(),
+      participantId: z.string().max(64).optional(),
+      type: z.enum(['all', 'expenses', 'reimbursements', 'recurring']).optional(),
+      sort: z
+        .enum(['date_desc', 'date_asc', 'amount_desc', 'amount_asc'])
+        .optional(),
     }),
   )
-  .query(async ({ input: { groupId, cursor = 0, limit = 10, filter } }) => {
-    const expenses = await getGroupExpenses(groupId, {
-      offset: cursor,
-      length: limit + 1,
-      filter,
-    })
+  .query(
+    async ({
+      input: {
+        groupId,
+        cursor = 0,
+        limit = 10,
+        filter,
+        categoryId,
+        participantId,
+        type,
+        sort,
+      },
+    }) => {
+      const expenses = await getGroupExpenses(groupId, {
+        offset: cursor,
+        length: limit + 1,
+        filter,
+        categoryId,
+        participantId,
+        type,
+        sort,
+      })
     return {
       expenses: expenses.slice(0, limit).map((expense) => ({
         ...expense,

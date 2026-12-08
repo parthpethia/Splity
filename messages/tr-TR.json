@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "<strong>Masrafları</strong> <strong>Arkadaşlar ve Aile</strong> ile paylaş",
-    "description": "Yeni <strong>Split Parth</strong> kurulumunuza hoş geldiniz !",
+    "description": "Yeni <strong>Splity</strong> kurulumunuza hoş geldiniz !",
     "button": {
       "groups": "Gruplara git"
     }
@@ -10,7 +10,7 @@
     "groups": "Gruplar"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Masraflar",
@@ -451,7 +451,7 @@
   },
   "Pwa": {
     "updateTitle": "Güncelleme mevcut",
-    "updateDescription": "Split Parth'in yeni bir sürümü mevcut.",
+    "updateDescription": "Splity'in yeni bir sürümü mevcut.",
     "reload": "Yeniden yükle"
   }
 }

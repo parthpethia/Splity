@@ -25,7 +25,7 @@ const trackerDefaults = {
   hostname: 'localhost',
   screen: '1x1',
   language: 'en-US',
-  title: 'Expenses · Trip to Rome · Split Parth',
+  title: 'Expenses · Trip to Rome · Splity',
   url: 'http://localhost/groups/exampleGroupId0000000/expenses',
   referrer: '',
 }

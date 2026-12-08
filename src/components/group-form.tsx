@@ -1,4 +1,5 @@
 import { DeleteGroupButton } from '@/components/delete-group-button'
+import { GROUP_TYPE_OPTIONS } from '@/components/group-type-badge'
 import { SubmitButton } from '@/components/submit-button'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Form,
   FormControl,
@@ -37,11 +39,14 @@ import { getGroup } from '@/lib/api'
 import { defaultCurrencyList, getCurrency } from '@/lib/currency'
 import {
   GROUP_INFORMATION_MAX,
+  GroupFormInput,
   groupFormSchema,
   GroupFormValues,
+  GroupType,
 } from '@/lib/schemas'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Save, Trash2 } from 'lucide-react'
+import { trpc } from '@/trpc/client'
+import { Plus, Save, Trash2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -66,12 +71,12 @@ export function GroupForm({
   group,
   onSubmit,
   protectedParticipantIds = [],
-  defaultCurrencyCode = 'USD',
+  defaultCurrencyCode = 'INR',
   enableGroupDeletion = false,
 }: Props) {
   const locale = useLocale()
   const t = useTranslations('GroupForm')
-  const form = useForm<GroupFormValues>({
+  const form = useForm<GroupFormInput, any, GroupFormValues>({
     resolver: zodResolver(groupFormSchema),
     defaultValues: group
       ? {
@@ -79,13 +84,17 @@ export function GroupForm({
           information: group.information ?? '',
           currency: group.currency ?? '',
           currencyCode: group.currencyCode ?? '',
+          groupType: (group.groupType as GroupType) ?? 'other',
+          simplifyDebts: group.simplifyDebts ?? true,
           participants: group.participants,
         }
       : {
           name: '',
           information: '',
-          currency: '',
+          currency: '₹',
           currencyCode: defaultCurrencyCode, // TODO: derive from the locale when not configured
+          groupType: 'other',
+          simplifyDebts: true,
           participants: [
             { name: t('Participants.John') },
             { name: t('Participants.Jane') },
@@ -99,8 +108,33 @@ export function GroupForm({
     keyName: 'key',
   })
   const sendEvent = useAnalytics()
+  const { data: meData } = trpc.me.useQuery()
+  const { data: friendsData } = trpc.friends.list.useQuery()
+  const [didPrefillMe, setDidPrefillMe] = useState(false)
 
   const [activeUser, setActiveUser] = useState<string | null>(null)
+  useEffect(() => {
+    if (!group && !didPrefillMe && meData?.user) {
+      const myName =
+        meData.user.fullName ||
+        meData.user.email?.split('@')[0] ||
+        'You'
+      const currentParticipants = form.getValues('participants')
+      if (
+        currentParticipants.length >= 1 &&
+        currentParticipants[0].name === t('Participants.John')
+      ) {
+        form.setValue('participants.0', {
+          name: myName,
+          email: meData.user.email ?? '',
+          userId: meData.user.id,
+        })
+        setActiveUser(myName)
+      }
+      setDidPrefillMe(true)
+    }
+  }, [group, didPrefillMe, meData, form, t])
+
   useEffect(() => {
     if (activeUser === null) {
       const currentActiveUser =
@@ -231,7 +265,35 @@ export function GroupForm({
               )}
             />
 
-            <div className="col-span-2">
+            <FormField
+              control={form.control}
+              name="groupType"
+              render={({ field }) => (
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>Group type</FormLabel>
+                  <div className="flex flex-wrap gap-2">
+                    {GROUP_TYPE_OPTIONS.map(({ value, label, Icon }) => {
+                      const active = (field.value ?? 'other') === value
+                      return (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={active ? 'default' : 'outline'}
+                          className="gap-1.5"
+                          onClick={() => field.onChange(value)}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          {label}
+                        </Button>
+                      )
+                    })}
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <div className="sm:col-span-2">
               <FormField
                 control={form.control}
                 name="information"
@@ -321,7 +383,7 @@ export function GroupForm({
               ))}
             </ul>
           </CardContent>
-          <CardFooter>
+          <CardFooter className="flex flex-col items-start gap-3">
             <Button
               variant="secondary"
               onClick={() => {
@@ -331,6 +393,43 @@ export function GroupForm({
             >
               {t('Participants.add')}
             </Button>
+            {friendsData && friendsData.friends.length > 0 && (
+              <div className="space-y-1.5 w-full">
+                <p className="text-xs text-muted-foreground">
+                  Quick add from your Friends:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {friendsData.friends.map((friend) => {
+                    const alreadyAdded = form
+                      .watch('participants')
+                      .some(
+                        (p) =>
+                          p.name.toLowerCase() === friend.name.toLowerCase(),
+                      )
+                    return (
+                      <Button
+                        key={friend.id}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={alreadyAdded}
+                        className="h-7 text-xs gap-1"
+                        onClick={() =>
+                          append({
+                            name: friend.name,
+                            email: friend.email ?? '',
+                            userId: friend.friendUserId ?? undefined,
+                          })
+                        }
+                      >
+                        <Plus className="h-3 w-3" />
+                        {friend.name}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </CardFooter>
         </Card>
 
@@ -339,7 +438,28 @@ export function GroupForm({
             <CardTitle>{t('Settings.title')}</CardTitle>
             <CardDescription>{t('Settings.description')}</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            <FormField
+              control={form.control}
+              name="simplifyDebts"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-lg border p-3">
+                  <FormControl>
+                    <Checkbox
+                      checked={field.value ?? true}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                  <div className="space-y-1 leading-none">
+                    <FormLabel>Simplify group debts</FormLabel>
+                    <FormDescription>
+                      Automatically combines debts to minimize the number of
+                      payments between group members.
+                    </FormDescription>
+                  </div>
+                </FormItem>
+              )}
+            />
             <div className="grid sm:grid-cols-2 gap-4">
               {activeUser !== null && (
                 <FormItem>
@@ -349,7 +469,7 @@ export function GroupForm({
                       onValueChange={(value) => {
                         setActiveUser(value)
                       }}
-                      defaultValue={activeUser}
+                      value={activeUser}
                     >
                       <SelectTrigger>
                         <SelectValue

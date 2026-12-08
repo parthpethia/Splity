@@ -77,6 +77,19 @@ describe('formatCurrency', () => {
       ).toBe(variation.result)
     })
   }
+
+  it('formats INR using Indian lakh/crore grouping for English locales', () => {
+    const inr: Currency = {
+      name: 'Indian Rupee',
+      symbol_native: '₹',
+      symbol: '₹',
+      code: 'INR',
+      name_plural: 'Indian rupees',
+      rounding: 0,
+      decimal_digits: 2,
+    }
+    expect(formatCurrency(inr, 10000000, 'en-US')).toBe('₹1,00,000.00')
+  })
 })
 
 describe('dateOnlyToLocalDate', () => {

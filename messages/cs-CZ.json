@@ -1,17 +1,17 @@
 {
   "Homepage": {
     "title": "Sdílejte <strong>výdaje</strong> s <strong>přáteli a rodinou</strong>",
-    "description": "Vítejte ve své nové instanci <strong>Split Parth</strong>!",
+    "description": "Vítejte ve své nové instanci <strong>Splity</strong>!",
     "button": {
       "groups": "Přejít na skupiny"
     },
-    "metaTitle": "Split Parth · Sdílejte výdaje s přáteli a rodinou"
+    "metaTitle": "Splity · Sdílejte výdaje s přáteli a rodinou"
   },
   "Header": {
     "groups": "Skupiny"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Výdaje",
@@ -537,7 +537,7 @@
   },
   "Pwa": {
     "updateTitle": "Je k dispozici aktualizace",
-    "updateDescription": "Je k dispozici nová verze aplikace Split Parth.",
+    "updateDescription": "Je k dispozici nová verze aplikace Splity.",
     "reload": "Obnovit"
   },
   "Errors": {

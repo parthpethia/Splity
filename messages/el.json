@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Μοιράσου <strong>έξοδα</strong> με <strong>φίλους & οικογένεια</strong>",
-    "description": "Καλωσορίσατε στην νέα σας <strong>Split Parth</strong> !",
+    "description": "Καλωσορίσατε στην νέα σας <strong>Splity</strong> !",
     "button": {
       "groups": "Πήγαινε στις ομάδες"
     }
@@ -10,7 +10,7 @@
     "groups": "Ομάδες"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Έξοδα",

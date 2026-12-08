@@ -9,7 +9,10 @@ export const createGroupProcedure = protectedProcedure
       groupFormValues: groupFormSchema,
     }),
   )
-  .mutation(async ({ input: { groupFormValues } }) => {
-    const group = await createGroup(groupFormValues)
+  .mutation(async ({ ctx, input: { groupFormValues } }) => {
+    const group = await createGroup(groupFormValues, {
+      userId: ctx.user.id,
+      email: ctx.user.email,
+    })
     return { groupId: group.id }
   })

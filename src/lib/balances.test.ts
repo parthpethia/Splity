@@ -1,5 +1,9 @@
 import { getGroupExpenses } from '@/lib/api'
-import { getBalances, getSuggestedReimbursements } from './balances'
+import {
+  getBalances,
+  getPairwiseReimbursements,
+  getSuggestedReimbursements,
+} from './balances'
 
 type Expenses = NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>
 type Expense = Expenses[number]
@@ -395,5 +399,60 @@ describe('split modes', () => {
     expect(
       balances.alice.paidFor + balances.bob.paidFor + balances.carol.paidFor,
     ).toBe(-100)
+  })
+})
+
+describe('multi-payer and pairwise debts', () => {
+  it('credits multiple payers accurately in getBalances', () => {
+    const multiPayerExpense = {
+      id: 'e-multi',
+      amount: 3000,
+      isReimbursement: false,
+      splitMode: 'EVENLY',
+      paidBy: { id: 'alice', name: 'alice' },
+      payers: [
+        { participantId: 'alice', amount: 2000 },
+        { participantId: 'bob', amount: 1000 },
+      ],
+      paidFor: [
+        { participant: { id: 'alice', name: 'alice' }, shares: 1 },
+        { participant: { id: 'bob', name: 'bob' }, shares: 1 },
+        { participant: { id: 'carol', name: 'carol' }, shares: 1 },
+      ],
+    } as unknown as Expense
+
+    const balances = getBalances([multiPayerExpense])
+    expect(balances.alice).toEqual({ paid: 2000, paidFor: 1000, total: 1000 })
+    expect(balances.bob).toEqual({ paid: 1000, paidFor: 1000, total: 0 })
+    expect(balances.carol).toEqual({ paid: 0, paidFor: 1000, total: -1000 })
+  })
+
+  it('preserves direct pairwise debts when simplifyDebts is off', () => {
+    // Alice pays 1000 for Alice & Bob -> Bob owes Alice 500
+    // Bob pays 1000 for Bob & Carol -> Carol owes Bob 500
+    const expenses = [
+      evenly('e1', 'alice', 1000, ['alice', 'bob']),
+      evenly('e2', 'bob', 1000, ['bob', 'carol']),
+    ]
+
+    const simplified = getSuggestedReimbursements(getBalances(expenses))
+    expect(simplified).toEqual([{ from: 'carol', to: 'alice', amount: 500 }])
+
+    const pairwise = getPairwiseReimbursements(expenses)
+    expect(pairwise).toEqual([
+      { from: 'bob', to: 'alice', amount: 500 },
+      { from: 'carol', to: 'bob', amount: 500 },
+    ])
+  })
+
+  it('nets opposite pairwise debts between the same two participants', () => {
+    const expenses = [
+      evenly('e1', 'alice', 1000, ['alice', 'bob']), // Bob owes Alice 500
+      evenly('e2', 'bob', 400, ['alice', 'bob']), // Alice owes Bob 200
+    ]
+
+    expect(getPairwiseReimbursements(expenses)).toEqual([
+      { from: 'bob', to: 'alice', amount: 300 },
+    ])
   })
 })

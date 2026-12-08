@@ -4,6 +4,10 @@ import * as z from 'zod'
 
 export const GROUP_INFORMATION_MAX = 10_000
 export const EXPENSE_NOTES_MAX = 5_000
+export const EXPENSE_COMMENT_MAX = 2_000
+
+export const GROUP_TYPES = ['trip', 'home', 'couple', 'friends', 'other'] as const
+export type GroupType = (typeof GROUP_TYPES)[number]
 
 export const groupFormSchema = z
   .object({
@@ -11,11 +15,15 @@ export const groupFormSchema = z
     information: z.string().max(GROUP_INFORMATION_MAX, 'max10000').optional(),
     currency: z.string().min(1, 'min1').max(5, 'max5'),
     currencyCode: z.union([z.string().length(3).nullish(), z.literal('')]), // ISO-4217 currency code
+    groupType: z.enum(GROUP_TYPES).default('other'),
+    simplifyDebts: z.boolean().default(true),
     participants: z
       .array(
         z.object({
           id: z.string().max(64).optional(),
           name: z.string().min(2, 'min2').max(50, 'max50'),
+          email: z.string().trim().email().or(z.literal('')).nullish(),
+          userId: z.string().max(64).nullish(),
         }),
       )
       .min(1)
@@ -36,6 +44,7 @@ export const groupFormSchema = z
   })
 
 export type GroupFormValues = z.infer<typeof groupFormSchema>
+export type GroupFormInput = z.input<typeof groupFormSchema>
 
 const inputCoercedToNumber = z.union([
   z.number(),
@@ -101,6 +110,26 @@ export const expenseFormSchema = z
       error: (issue) =>
         issue.input === undefined ? 'paidByRequired' : undefined,
     }),
+    payers: z
+      .array(
+        z.object({
+          participant: z.string().max(64),
+          amount: inputCoercedToNumber,
+        }),
+      )
+      .max(100)
+      .optional(),
+    items: z
+      .array(
+        z.object({
+          id: z.string().max(64),
+          name: z.string().min(1).max(200),
+          amount: z.number().int(),
+          participantIds: z.array(z.string().max(64)).min(1),
+        }),
+      )
+      .max(200)
+      .optional(),
     paidFor: z
       .array(
         z.object({
@@ -198,6 +227,30 @@ export const expenseFormSchema = z
         break
       }
     }
+
+    if (expense.payers && expense.payers.length > 0) {
+      const payersSum = expense.payers.reduce(
+        (sum, { amount }) =>
+          Number.isNaN(Number(amount)) ? sum : sum.add(String(amount)),
+        new Decimal(0),
+      )
+      if (!payersSum.equals(new Decimal(expense.amount))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'payersAmountSum',
+          path: ['payers'],
+        })
+      }
+      for (const { amount } of expense.payers) {
+        if (Number(amount) <= 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'noZeroShares',
+            path: ['payers'],
+          })
+        }
+      }
+    }
   })
   .transform((expense) => {
     // Format the share split as a number (if from form submission)
@@ -231,3 +284,14 @@ export type SplittingOptions = {
   splitMode: SplitMode
   paidFor: ExpenseFormValues['paidFor'] | null
 }
+
+export const friendFormSchema = z.object({
+  name: z.string().trim().min(2, 'min2').max(50, 'max50'),
+  email: z.string().trim().email('invalidEmail').or(z.literal('')).optional(),
+})
+
+export type FriendFormValues = z.infer<typeof friendFormSchema>
+
+export const expenseCommentSchema = z.object({
+  content: z.string().trim().min(1, 'min1').max(EXPENSE_COMMENT_MAX, 'max2000'),
+})

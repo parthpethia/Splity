@@ -14,25 +14,63 @@ datasource db {
 }
 
 model Group {
-  id           String        @id
-  name         String
-  information  String?       @db.Text
-  currency     String        @default("$")
-  currencyCode String?
-  participants Participant[]
-  expenses     Expense[]
-  activities   Activity[]
-  createdAt    DateTime      @default(now())
-  deleteAt     DateTime?
+  id              String        @id
+  name            String
+  information     String?       @db.Text
+  currency        String        @default("₹")
+  currencyCode    String?       @default("INR")
+  groupType       String        @default("other")
+  simplifyDebts   Boolean       @default(true)
+  isDirect        Boolean       @default(false)
+  createdByUserId String?
+  participants    Participant[]
+  expenses        Expense[]
+  activities      Activity[]
+  userGroups      UserGroup[]
+  createdAt       DateTime      @default(now())
+  deleteAt        DateTime?
 }
 
 model Participant {
   id              String           @id
   name            String
+  userId          String?
+  email           String?
   group           Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
   groupId         String
   expensesPaidBy  Expense[]
+  expensesPaid    ExpensePayer[]
   expensesPaidFor ExpensePaidFor[]
+  comments        ExpenseComment[]
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model UserGroup {
+  id         String   @id
+  userId     String
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  groupId    String
+  isStarred  Boolean  @default(false)
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, groupId])
+  @@index([userId])
+}
+
+model Friend {
+  id            String   @id
+  userId        String
+  friendUserId  String?
+  name          String
+  email         String?
+  directGroupId String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([friendUserId])
 }
 
 model Category {
@@ -55,17 +93,44 @@ model Expense {
   conversionRate   Decimal?
   paidBy           Participant       @relation(fields: [paidById], references: [id], onDelete: Cascade)
   paidById         String
+  payers           ExpensePayer[]
   paidFor          ExpensePaidFor[]
   groupId          String
   isReimbursement  Boolean           @default(false)
   splitMode        SplitMode         @default(EVENLY)
   createdAt        DateTime          @default(now())
   documents        ExpenseDocument[]
+  comments         ExpenseComment[]
   notes            String?
+  items            Json?
 
   recurrenceRule         RecurrenceRule?       @default(NONE)
   recurringExpenseLink   RecurringExpenseLink?
   recurringExpenseLinkId String?
+}
+
+model ExpensePayer {
+  expense       Expense     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  expenseId     String
+  participantId String
+  amount        Int
+
+  @@id([expenseId, participantId])
+}
+
+model ExpenseComment {
+  id            String       @id
+  expense       Expense      @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  expenseId     String
+  participant   Participant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+  participantId String?
+  userId        String?
+  authorName    String
+  content       String       @db.Text
+  createdAt     DateTime     @default(now())
+
+  @@index([expenseId, createdAt])
 }
 
 model ExpenseDocument {
@@ -138,6 +203,7 @@ enum ActivityType {
   CREATE_EXPENSE
   UPDATE_EXPENSE
   DELETE_EXPENSE
+  COMMENT_EXPENSE
   SCHEDULE_GROUP_DELETION
   RESTORE_GROUP
 }

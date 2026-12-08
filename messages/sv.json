@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Dela <strong>Utgifter</strong> med <strong>Vänner & Familj</strong>",
-    "description": "Välkommen till din nya <strong>Split Parth</strong> instans !",
+    "description": "Välkommen till din nya <strong>Splity</strong> instans !",
     "button": {
       "groups": "Gå till grupper"
     }
@@ -10,7 +10,7 @@
     "groups": "Grupper"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Utgifter",

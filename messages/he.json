@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "שתף <strong>הוצאות</strong> עם <strong>חברים ומשפחה</strong>",
-    "description": "ברוך הבא למופע החדש שלך של <strong>Split Parth</strong>!",
+    "description": "ברוך הבא למופע החדש שלך של <strong>Splity</strong>!",
     "button": {
       "groups": "עבור לקבוצות"
     }
@@ -10,7 +10,7 @@
     "groups": "קבוצות"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "הוצאות",
@@ -451,7 +451,7 @@
   },
   "Pwa": {
     "updateTitle": "עדכון זמין",
-    "updateDescription": "גרסה חדשה של Split Parth זמינה.",
+    "updateDescription": "גרסה חדשה של Splity זמינה.",
     "reload": "טען מחדש"
   }
 }

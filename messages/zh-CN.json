@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "与<strong>朋友和家人</strong>共享<strong>开支</strong>",
-    "description": "欢迎使用你的全新<strong>Split Parth</strong>实例！",
+    "description": "欢迎使用你的全新<strong>Splity</strong>实例！",
     "button": {
       "groups": "前往群组"
     }
@@ -10,7 +10,7 @@
     "groups": "群组"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "消费",
@@ -510,7 +510,7 @@
   },
   "Pwa": {
     "updateTitle": "有可用更新",
-    "updateDescription": "Split Parth 有新版本可用。",
+    "updateDescription": "Splity 有新版本可用。",
     "reload": "重新加载"
   }
 }

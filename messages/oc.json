@@ -1,7 +1,7 @@
 {
   "Homepage": {
     "title": "Partejatz <strong>vòstras despensas</strong> amb <strong>vòstres amics & vòstra familha</strong>",
-    "description": "Benvenguda sus vòstra novèla instància <strong>Split Parth</strong> !",
+    "description": "Benvenguda sus vòstra novèla instància <strong>Splity</strong> !",
     "button": {
       "groups": "Accedir als grops"
     }
@@ -10,7 +10,7 @@
     "groups": "Grops"
   },
   "Footer": {
-    "createdBy": "Created by Parth Pethia"
+    "createdBy": "Free expense sharing for friends & family"
   },
   "Expenses": {
     "title": "Despensas",

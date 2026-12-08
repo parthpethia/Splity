@@ -2,6 +2,7 @@
 
 import { BalancesList } from '@/app/groups/[groupId]/balances-list'
 import { ReimbursementList } from '@/app/groups/[groupId]/reimbursement-list'
+import { SettleUpDialog } from '@/components/settle-up-dialog'
 import {
   Card,
   CardContent,
@@ -9,8 +10,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TrackPage } from '@/lib/analytics/track-page'
+import { useActiveUser } from '@/lib/hooks'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
@@ -21,10 +25,12 @@ import { useCurrentGroup } from '../current-group-context'
 export default function BalancesAndReimbursements() {
   const utils = trpc.useUtils()
   const { groupId, group } = useCurrentGroup()
+  const activeUserId = useActiveUser(groupId)
   const { data: balancesData, isLoading: balancesAreLoading } =
     trpc.groups.balances.list.useQuery({
       groupId,
     })
+  const toggleSimplify = trpc.groups.toggleSimplifyDebts.useMutation()
   const t = useTranslations('Balances')
 
   useEffect(() => {
@@ -56,11 +62,49 @@ export default function BalancesAndReimbursements() {
         </CardContent>
       </Card>
       <Card className="mb-4">
-        <CardHeader>
-          <CardTitle>{t('Reimbursements.title')}</CardTitle>
-          <CardDescription>{t('Reimbursements.description')}</CardDescription>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <CardTitle>{t('Reimbursements.title')}</CardTitle>
+            <CardDescription>{t('Reimbursements.description')}</CardDescription>
+          </div>
+          {!isLoading && (
+            <SettleUpDialog
+              groupId={groupId}
+              groupName={group.name}
+              participants={group.participants}
+              reimbursements={balancesData.reimbursements}
+              currency={getCurrencyFromGroup(group)}
+              activeParticipantId={activeUserId}
+            />
+          )}
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {!isLoading && (
+            <div className="flex items-center space-x-2 rounded-lg bg-muted/50 px-3 py-2">
+              <Checkbox
+                id="simplify-debts-toggle"
+                checked={balancesData.simplifyDebts}
+                disabled={toggleSimplify.isPending}
+                onCheckedChange={async (checked) => {
+                  await toggleSimplify.mutateAsync({
+                    groupId,
+                    simplifyDebts: Boolean(checked),
+                    participantId: activeUserId ?? undefined,
+                  })
+                  await Promise.all([
+                    utils.groups.balances.list.invalidate({ groupId }),
+                    utils.groups.get.invalidate({ groupId }),
+                  ])
+                }}
+              />
+              <Label
+                htmlFor="simplify-debts-toggle"
+                className="text-xs sm:text-sm font-normal cursor-pointer"
+              >
+                Simplify group debts (fewer total transfers)
+              </Label>
+            </div>
+          )}
           {isLoading ? (
             <ReimbursementsLoading
               participantCount={group?.participants.length}
@@ -71,6 +115,7 @@ export default function BalancesAndReimbursements() {
               participants={group?.participants}
               currency={getCurrencyFromGroup(group)}
               groupId={groupId}
+              groupName={group.name}
             />
           )}
         </CardContent>

@@ -35,15 +35,16 @@ export default function GroupExpensesPageClient({
             <CardTitle>{t('title')}</CardTitle>
             <CardDescription>{t('description')}</CardDescription>
           </CardHeader>
-          <CardHeader className="p-4 sm:p-6 flex flex-row space-y-0 gap-2">
+          <CardHeader className="p-4 sm:p-6 flex flex-row space-y-0 gap-2 items-center">
             <ExportButton groupId={groupId} />
             {enableReceiptExtract && <CreateFromReceiptButton />}
-            <Button asChild size="icon">
+            <Button asChild size="sm" className="gap-1.5">
               <Link
                 href={`/groups/${groupId}/expenses/create`}
                 title={t('create')}
               >
                 <Plus className="w-4 h-4" />
+                <span className="hidden sm:inline">Add expense</span>
               </Link>
             </Button>
           </CardHeader>

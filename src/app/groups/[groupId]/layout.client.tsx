@@ -16,6 +16,14 @@ export function GroupLayoutClient({
   const { data, isLoading } = trpc.groups.get.useQuery({ groupId })
   const t = useTranslations('Groups.NotFound')
   const { toast } = useToast()
+  const syncGroup = trpc.groups.sync.useMutation()
+
+  useEffect(() => {
+    if (data?.group && !data.group.isDirect) {
+      syncGroup.mutate({ groupId: data.group.id })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.group?.id])
 
   useEffect(() => {
     if (data && !data.group) {
@@ -24,6 +32,7 @@ export function GroupLayoutClient({
         variant: 'destructive',
       })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
 
   const props =
