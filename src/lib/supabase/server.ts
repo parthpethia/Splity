@@ -1,0 +1,69 @@
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { getSupabaseConfig, requireSupabaseConfig } from './config'
+
+export type AuthenticatedUser = {
+  id: string
+  email: string | null
+  fullName: string | null
+}
+
+export async function createClient() {
+  const { url, publishableKey } = requireSupabaseConfig()
+  const cookieStore = await cookies()
+
+  return createServerClient(url, publishableKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll()
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) =>
+            cookieStore.set(name, value, options),
+          )
+        } catch {
+          // Called from a Server Component; proxy.ts handles cookie refresh.
+        }
+      },
+    },
+  })
+}
+
+/**
+ * Verifies the user's JWT claims via Supabase Auth's local JWKS / WebCrypto check.
+ * Returns null if unauthenticated or if Supabase is not configured.
+ */
+export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> {
+  if (!getSupabaseConfig().isConfigured) {
+    return null
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.getClaims()
+  if (error || !data?.claims?.sub) {
+    return null
+  }
+
+  const claims = data.claims as {
+    sub: string
+    email?: string
+    user_metadata?: { full_name?: string; name?: string }
+  }
+
+  return {
+    id: claims.sub,
+    email: claims.email ?? null,
+    fullName:
+      claims.user_metadata?.full_name ?? claims.user_metadata?.name ?? null,
+  }
+}
+
+export async function requireAuthenticatedUser(redirectTo = '/groups') {
+  const user = await getAuthenticatedUser()
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(redirectTo)}`)
+  }
+  return user
+}

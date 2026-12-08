@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Split Parth</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.25rem;
+        padding: 2rem;
+        text-align: center;
+        font-family:
+          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          Helvetica, Arial, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #020817;
+          color: #f8fafc;
+        }
+      }
+      img {
+        width: 112px;
+        height: 112px;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0;
+        color: #047857;
+      }
+      p {
+        margin: 0;
+        max-width: 24rem;
+        opacity: 0.85;
+        line-height: 1.5;
+      }
+      button {
+        margin-top: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #fff;
+        background: #047857;
+        border: none;
+        border-radius: 0.5rem;
+      }
+      .credit {
+        font-size: 0.85rem;
+        opacity: 0.65;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="./icon.png" alt="Split Parth" />
+    <h1>Split Parth</h1>
+    <p>
+      Unable to reach the Split Parth server. Check your internet connection or
+      make sure the server is running, then try again.
+    </p>
+    <button onclick="location.reload()">Retry</button>
+    <p class="credit">Created by Parth Pethia</p>
+  </body>
+</html>

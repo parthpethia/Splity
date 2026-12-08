@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Split Parth</string>
+    <string name="title_activity_main">Split Parth</string>
+    <string name="package_name">com.parthpethia.splitparth</string>
+    <string name="custom_url_scheme">com.parthpethia.splitparth</string>
+</resources>
