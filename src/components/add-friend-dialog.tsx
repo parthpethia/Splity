@@ -42,15 +42,35 @@ export function AddFriendDialog({
       return
     }
     try {
-      await addFriend.mutateAsync({
+      const result = await addFriend.mutateAsync({
         name: name.trim(),
         email: email.trim() || undefined,
       })
       await utils.friends.list.invalidate()
-      toast({
-        title: 'Friend added',
-        description: `${name.trim()} is now in your Friends list.`,
-      })
+      const cleanEmail = email.trim()
+      if (result.friend.friendUserId) {
+        toast({
+          title: 'Friend added & linked',
+          description: `${name.trim()} is already on Splity and has been linked.`,
+        })
+      } else if (result.inviteResult?.sent) {
+        toast({
+          title: 'Friend added & invited',
+          description: `An invite email was sent to ${cleanEmail}.`,
+        })
+      } else if (cleanEmail && result.inviteResult && !result.inviteResult.sent) {
+        toast({
+          title: 'Friend added (invite not sent)',
+          description:
+            result.inviteResult.reason ??
+            `${name.trim()} was added, but the invite email could not be sent.`,
+        })
+      } else {
+        toast({
+          title: 'Friend added',
+          description: `${name.trim()} is now in your Friends list.`,
+        })
+      }
       setName('')
       setEmail('')
       setOpen(false)
@@ -107,8 +127,8 @@ export function AddFriendDialog({
               onChange={(e) => setEmail(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              If they already use Splity with this email, your shared group
-              balances will link automatically.
+              If they already use Splity, balances link automatically. Otherwise,
+              we&apos;ll email them an invite link to create an account.
             </p>
           </div>
           <DialogFooter>

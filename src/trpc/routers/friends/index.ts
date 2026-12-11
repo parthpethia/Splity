@@ -3,7 +3,9 @@ import {
   getFriendDetails,
   listFriends,
   removeFriend,
+  sendFriendInvite,
 } from '@/lib/api'
+import { sendFriendInviteEmail } from '@/lib/email'
 import { friendFormSchema } from '@/lib/schemas'
 import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -24,7 +26,29 @@ export const friendsRouter = createTRPCRouter({
         ctx.user.email,
         input,
       )
-      return { friend }
+      let inviteResult = null
+      if (friend.email && !friend.friendUserId) {
+        inviteResult = await sendFriendInviteEmail({
+          to: friend.email,
+          friendName: friend.name,
+          inviterName: userFullName,
+          inviterEmail: ctx.user.email,
+        })
+      }
+      return { friend, inviteResult }
+    }),
+  sendInvite: protectedProcedure
+    .input(z.object({ friendId: z.string().min(1).max(64) }))
+    .mutation(async ({ ctx, input }) => {
+      const userFullName =
+        ctx.user.fullName || ctx.user.email?.split('@')[0] || 'You'
+      const inviteResult = await sendFriendInvite(
+        ctx.user.id,
+        userFullName,
+        ctx.user.email,
+        input.friendId,
+      )
+      return { inviteResult }
     }),
   get: protectedProcedure
     .input(z.object({ friendId: z.string().min(1).max(64) }))

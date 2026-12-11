@@ -6,15 +6,19 @@ import { SettleUpDialog } from '@/components/settle-up-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useToast } from '@/components/ui/use-toast'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { ArrowLeft, Plus } from 'lucide-react'
+import { ArrowLeft, Loader2, Mail, Plus } from 'lucide-react'
 import { useLocale } from 'next-intl'
 import Link from 'next/link'
 
 export function FriendDetailClient({ friendId }: { friendId: string }) {
   const locale = useLocale()
+  const { toast } = useToast()
+  const utils = trpc.useUtils()
   const { data, isLoading } = trpc.friends.get.useQuery({ friendId })
+  const sendInvite = trpc.friends.sendInvite.useMutation()
   const details = data?.details
   const directGroup = details?.directGroup
   const directGroupId = directGroup?.id ?? ''
@@ -94,6 +98,47 @@ export function FriendDetailClient({ friendId }: { friendId: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {details.friend.email && !details.friend.friendUserId && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={sendInvite.isPending}
+                onClick={async () => {
+                  const { inviteResult } = await sendInvite.mutateAsync({
+                    friendId: details.friend.id,
+                  })
+                  if (inviteResult.sent) {
+                    toast({
+                      title: 'Invite sent',
+                      description: `Sent an invite email to ${details.friend.email}.`,
+                    })
+                  } else if (
+                    'alreadyJoined' in inviteResult &&
+                    inviteResult.alreadyJoined
+                  ) {
+                    await utils.friends.get.invalidate({ friendId })
+                    await utils.friends.list.invalidate()
+                    toast({
+                      title: 'Friend linked',
+                      description: inviteResult.reason,
+                    })
+                  } else {
+                    toast({
+                      title: 'Could not send invite',
+                      description: inviteResult.reason ?? 'Please try again.',
+                      variant: 'destructive',
+                    })
+                  }
+                }}
+              >
+                {sendInvite.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                ) : (
+                  <Mail className="h-4 w-4 mr-1.5" />
+                )}
+                Send invite
+              </Button>
+            )}
             <SettleUpDialog
               groupId={directGroup.id}
               groupName={details.friend.name}

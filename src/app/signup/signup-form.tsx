@@ -19,7 +19,13 @@ import { signupAction, type SignupActionState } from './actions'
 
 const initialState: SignupActionState = {}
 
-export function SignupForm({ nextPath }: { nextPath: string }) {
+export function SignupForm({
+  nextPath,
+  defaultEmail = '',
+}: {
+  nextPath: string
+  defaultEmail?: string
+}) {
   const [state, formAction, isPending] = useActionState(
     signupAction,
     initialState,
@@ -67,6 +73,7 @@ export function SignupForm({ nextPath }: { nextPath: string }) {
               id="email"
               name="email"
               type="email"
+              defaultValue={defaultEmail}
               placeholder="you@example.com"
               autoComplete="email"
               required

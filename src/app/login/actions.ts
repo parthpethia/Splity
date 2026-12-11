@@ -1,5 +1,6 @@
 'use server'
 
+import { linkUserInvitesByEmail } from '@/lib/api'
 import { sanitizeNextPath } from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
@@ -34,13 +35,21 @@ export async function loginAction(
   const nextPath = sanitizeNextPath(formData.get('next')?.toString())
   const supabase = await createClient()
 
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   })
 
   if (error) {
     return { error: error.message }
+  }
+
+  if (data.user?.id && data.user?.email) {
+    try {
+      await linkUserInvitesByEmail(data.user.id, data.user.email)
+    } catch (err) {
+      console.error('Failed to link invites on login:', err)
+    }
   }
 
   revalidatePath('/', 'layout')

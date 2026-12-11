@@ -116,6 +116,14 @@ const envSchema = z
     // .trim() guards against a trailing CR from a CRLF (Windows) .env file: a
     // key ending in "\r" would otherwise fail authentication with a 401.
     OPENAI_API_KEY: z.string().trim().optional(),
+    RESEND_API_KEY: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z.string().trim().optional(),
+    ),
+    RESEND_FROM_EMAIL: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z.string().trim().optional(),
+    ),
     // Optional OpenAI-compatible endpoint (a self-hosted or alternative
     // provider). When unset the SDK's default — the official API — is used.
     OPENAI_BASE_URL: z.preprocess(

@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>
+  searchParams: Promise<{ next?: string; email?: string }>
 }) {
   const user = await getAuthenticatedUser()
-  const { next } = await searchParams
+  const { next, email } = await searchParams
   const nextPath = sanitizeNextPath(next)
 
   if (user) {
@@ -23,7 +23,7 @@ export default async function SignupPage({
 
   return (
     <main className="flex-1 flex items-center justify-center px-4 py-12">
-      <SignupForm nextPath={nextPath} />
+      <SignupForm nextPath={nextPath} defaultEmail={email?.trim() ?? ''} />
     </main>
   )
 }

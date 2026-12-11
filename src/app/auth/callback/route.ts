@@ -1,3 +1,4 @@
+import { linkUserInvitesByEmail } from '@/lib/api'
 import { sanitizeNextPath } from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
@@ -9,8 +10,15 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
+      if (data.user?.id && data.user?.email) {
+        try {
+          await linkUserInvitesByEmail(data.user.id, data.user.email)
+        } catch (err) {
+          console.error('Failed to link invites on auth callback:', err)
+        }
+      }
       const forwardedHost = request.headers.get('x-forwarded-host')
       const isLocalEnv = process.env.NODE_ENV === 'development'
       if (isLocalEnv) {

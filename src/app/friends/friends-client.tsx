@@ -7,9 +7,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { ChevronRight, Plus, Trash2, User } from 'lucide-react'
+import { ChevronRight, Loader2, Mail, Plus, Trash2, User } from 'lucide-react'
 import { useLocale } from 'next-intl'
 import Link from 'next/link'
+import { useState } from 'react'
 
 export function FriendsClient() {
   const locale = useLocale()
@@ -17,6 +18,8 @@ export function FriendsClient() {
   const utils = trpc.useUtils()
   const { data, isLoading } = trpc.friends.list.useQuery()
   const removeFriend = trpc.friends.remove.useMutation()
+  const sendInvite = trpc.friends.sendInvite.useMutation()
+  const [invitingId, setInvitingId] = useState<string | null>(null)
 
   const friends = data?.friends ?? []
 
@@ -105,6 +108,52 @@ export function FriendsClient() {
                         })
                       )}
                     </div>
+
+                    {friend.email && !friend.friendUserId && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={invitingId === friend.id}
+                        title={`Send invite email to ${friend.email}`}
+                        onClick={async () => {
+                          setInvitingId(friend.id)
+                          try {
+                            const { inviteResult } =
+                              await sendInvite.mutateAsync({
+                                friendId: friend.id,
+                              })
+                            if (inviteResult.sent) {
+                              toast({
+                                title: 'Invite sent',
+                                description: `Sent an invite email to ${friend.email}.`,
+                              })
+                            } else if ('alreadyJoined' in inviteResult && inviteResult.alreadyJoined) {
+                              await utils.friends.list.invalidate()
+                              toast({
+                                title: 'Friend linked',
+                                description: inviteResult.reason,
+                              })
+                            } else {
+                              toast({
+                                title: 'Could not send invite',
+                                description:
+                                  inviteResult.reason ?? 'Please try again.',
+                                variant: 'destructive',
+                              })
+                            }
+                          } finally {
+                            setInvitingId(null)
+                          }
+                        }}
+                      >
+                        {invitingId === friend.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin sm:mr-1" />
+                        ) : (
+                          <Mail className="h-4 w-4 sm:mr-1" />
+                        )}
+                        <span className="hidden sm:inline">Invite</span>
+                      </Button>
+                    )}
 
                     {friend.directGroupId && (
                       <Button asChild size="sm" variant="secondary">

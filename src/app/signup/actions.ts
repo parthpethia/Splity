@@ -1,5 +1,6 @@
 'use server'
 
+import { linkUserInvitesByEmail } from '@/lib/api'
 import { sanitizeNextPath } from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
@@ -57,6 +58,13 @@ export async function signupAction(
   }
 
   if (data.session) {
+    if (data.user?.id && data.user?.email) {
+      try {
+        await linkUserInvitesByEmail(data.user.id, data.user.email)
+      } catch (err) {
+        console.error('Failed to link invites on signup:', err)
+      }
+    }
     revalidatePath('/', 'layout')
     redirect(nextPath)
   }

@@ -1,3 +1,4 @@
+import { linkUserInvitesByEmail } from '@/lib/api'
 import { sanitizeNextPath } from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { type EmailOtpType } from '@supabase/supabase-js'
@@ -17,11 +18,18 @@ export async function GET(request: NextRequest) {
 
   if (tokenHash && type) {
     const supabase = await createClient()
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       type,
       token_hash: tokenHash,
     })
     if (!error) {
+      if (data.user?.id && data.user?.email) {
+        try {
+          await linkUserInvitesByEmail(data.user.id, data.user.email)
+        } catch (err) {
+          console.error('Failed to link invites on auth confirm:', err)
+        }
+      }
       return NextResponse.redirect(redirectTo)
     }
   }

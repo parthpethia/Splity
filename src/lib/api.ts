@@ -6,6 +6,7 @@ import {
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
 import { getBalances, getPairwiseReimbursements } from '@/lib/balances'
+import { sendFriendInviteEmail } from '@/lib/email'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -1366,6 +1367,119 @@ export async function removeFriend(userId: string, friendId: string) {
   await prisma.friend.deleteMany({
     where: { id: friendId, userId },
   })
+}
+
+export async function sendFriendInvite(
+  userId: string,
+  inviterName: string,
+  inviterEmail: string | null,
+  friendId: string,
+) {
+  const friend = await prisma.friend.findFirst({
+    where: { id: friendId, userId },
+  })
+  if (!friend) {
+    return { sent: false, reason: 'Friend not found.' }
+  }
+  if (!friend.email) {
+    return { sent: false, reason: 'This friend does not have an email address.' }
+  }
+
+  // Check if they already created an account since being added
+  if (!friend.friendUserId) {
+    const matchedProfile = await lookupProfileByEmail(friend.email)
+    if (matchedProfile && matchedProfile.id !== userId) {
+      await linkUserInvitesByEmail(matchedProfile.id, friend.email)
+      return {
+        sent: false,
+        alreadyJoined: true,
+        reason: `${friend.name} already has a Splity account and is now linked!`,
+      }
+    }
+  } else {
+    return {
+      sent: false,
+      alreadyJoined: true,
+      reason: `${friend.name} is already on Splity.`,
+    }
+  }
+
+  return sendFriendInviteEmail({
+    to: friend.email,
+    friendName: friend.name,
+    inviterName,
+    inviterEmail,
+  })
+}
+
+export async function linkUserInvitesByEmail(userId: string, email: string) {
+  const cleanEmail = email.trim()
+  if (!cleanEmail) {
+    return { linkedFriends: 0, linkedParticipants: 0 }
+  }
+
+  const matchedFriends = await prisma.friend.findMany({
+    where: {
+      friendUserId: null,
+      userId: { not: userId },
+      email: { equals: cleanEmail, mode: 'insensitive' },
+    },
+    select: { id: true, directGroupId: true },
+  })
+
+  if (matchedFriends.length > 0) {
+    await prisma.friend.updateMany({
+      where: {
+        id: { in: matchedFriends.map((f) => f.id) },
+      },
+      data: { friendUserId: userId },
+    })
+  }
+
+  const unlinkedParticipants = await prisma.participant.findMany({
+    where: {
+      userId: null,
+      email: { equals: cleanEmail, mode: 'insensitive' },
+    },
+    select: { id: true, groupId: true },
+  })
+
+  let linkedParticipants = 0
+  if (unlinkedParticipants.length > 0) {
+    const groupIds = Array.from(
+      new Set(unlinkedParticipants.map((p) => p.groupId)),
+    )
+    const existingMembership = await prisma.participant.findMany({
+      where: {
+        userId,
+        groupId: { in: groupIds },
+      },
+      select: { groupId: true },
+    })
+    const alreadyInGroup = new Set(existingMembership.map((p) => p.groupId))
+
+    for (const participant of unlinkedParticipants) {
+      if (alreadyInGroup.has(participant.groupId)) continue
+      alreadyInGroup.add(participant.groupId)
+      await prisma.participant.update({
+        where: { id: participant.id },
+        data: { userId },
+      })
+      await ensureUserGroup(userId, participant.groupId)
+      linkedParticipants += 1
+    }
+  }
+
+  for (const f of matchedFriends) {
+    if (f.directGroupId) {
+      await ensureUserGroup(userId, f.directGroupId)
+    }
+  }
+
+  return {
+    linkedFriends: matchedFriends.length,
+    linkedParticipants,
+  }
 }
 
 export async function getAllUserActivities(
