@@ -42,13 +42,39 @@ const nextConfig = {
       // evaluated before the env schema runs, and its `Invalid URL` is far less
       // useful than the validation error the schema is about to produce.
       allowedOrigins: (() => {
-        const base = process.env.BASE_URL || process.env.NEXT_PUBLIC_BASE_URL
-        const defaults = ['localhost:3000', '10.0.2.2:3000']
-        try {
-          return [...defaults, ...(base ? [new URL(base).host] : [])]
-        } catch {
-          return defaults
+        const extractHost = (value) => {
+          if (!value) return null
+          const trimmed = value.trim()
+          if (!trimmed) return null
+          try {
+            const withProtocol = /^https?:\/\//i.test(trimmed)
+              ? trimmed
+              : `https://${trimmed}`
+            return new URL(withProtocol).host
+          } catch {
+            return null
+          }
         }
+
+        const hosts = new Set([
+          'localhost:3000',
+          '10.0.2.2:3000',
+          'splity.pethiya.com',
+          '*.vercel.app',
+        ])
+
+        for (const candidate of [
+          process.env.BASE_URL,
+          process.env.NEXT_PUBLIC_BASE_URL,
+          process.env.VERCEL_PROJECT_PRODUCTION_URL,
+          process.env.VERCEL_BRANCH_URL,
+          process.env.VERCEL_URL,
+        ]) {
+          const host = extractHost(candidate)
+          if (host) hosts.add(host)
+        }
+
+        return Array.from(hosts)
       })(),
     },
   },

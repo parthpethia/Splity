@@ -33,6 +33,19 @@ const interpretEnvVarAsList = (val: unknown): unknown =>
       )
     : val
 
+function getDefaultBaseUrl(): string {
+  if (
+    process.env.VERCEL_ENV === 'production' &&
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`
+  }
+  return 'http://localhost:3000'
+}
+
 const envSchema = z
   .object({
     POSTGRES_URL_NON_POOLING: z.preprocess(
@@ -50,14 +63,15 @@ const envSchema = z
       interpretBlankEnvVarAsUndefined,
       z.string().trim().url().optional(),
     ),
-    NEXT_PUBLIC_BASE_URL: z
-      .string()
-      .optional()
-      .default(
-        process.env.VERCEL_URL
-          ? `https://${process.env.VERCEL_URL}`
-          : 'http://localhost:3000',
-      ),
+    NEXT_PUBLIC_BASE_URL: z.preprocess(
+      interpretBlankEnvVarAsUndefined,
+      z
+        .string()
+        .trim()
+        .url()
+        .optional()
+        .transform((val) => val ?? getDefaultBaseUrl()),
+    ),
     NEXT_PUBLIC_ENABLE_EXPENSE_DOCUMENTS: z.preprocess(
       interpretEnvVarAsBool,
       z.boolean().default(false),
@@ -242,5 +256,7 @@ const envSchema = z
 export const env = envSchema.parse(process.env)
 
 // The base URL to use everywhere: the runtime override when set, otherwise the
-// value baked in at build time.
-export const effectiveBaseUrl = env.BASE_URL ?? env.NEXT_PUBLIC_BASE_URL
+// value resolved from build/Vercel/localhost defaults, without trailing slash.
+export const effectiveBaseUrl = (
+  env.BASE_URL ?? env.NEXT_PUBLIC_BASE_URL
+).replace(/\/+$/, '')

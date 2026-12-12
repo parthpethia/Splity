@@ -1,9 +1,14 @@
 'use server'
 
 import { linkUserInvitesByEmail } from '@/lib/api'
-import { sanitizeNextPath } from '@/lib/supabase/redirect'
+import { effectiveBaseUrl, env } from '@/lib/env'
+import {
+  resolveOriginFromHeaders,
+  sanitizeNextPath,
+} from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
@@ -75,12 +80,18 @@ export async function magicLinkAction(
   }
 
   const nextPath = sanitizeNextPath(formData.get('next')?.toString())
+  const requestOrigin = resolveOriginFromHeaders(await headers())
+  const baseUrl = (
+    env.BASE_URL ??
+    requestOrigin ??
+    effectiveBaseUrl
+  ).replace(/\/+$/, '')
   const supabase = await createClient()
 
   const { error } = await supabase.auth.signInWithOtp({
     email: parsed.data.email,
     options: {
-      emailRedirectTo: `${process.env.BASE_URL ?? process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000'}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+      emailRedirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(nextPath)}`,
     },
   })
 

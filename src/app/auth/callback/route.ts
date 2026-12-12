@@ -1,5 +1,8 @@
 import { linkUserInvitesByEmail } from '@/lib/api'
-import { sanitizeNextPath } from '@/lib/supabase/redirect'
+import {
+  resolveOriginFromHeaders,
+  sanitizeNextPath,
+} from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 
@@ -7,6 +10,11 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
   const next = sanitizeNextPath(searchParams.get('next'))
+
+  const redirectOrigin =
+    process.env.NODE_ENV === 'development'
+      ? origin
+      : (resolveOriginFromHeaders(request.headers) ?? origin)
 
   if (code) {
     const supabase = await createClient()
@@ -19,17 +27,9 @@ export async function GET(request: NextRequest) {
           console.error('Failed to link invites on auth callback:', err)
         }
       }
-      const forwardedHost = request.headers.get('x-forwarded-host')
-      const isLocalEnv = process.env.NODE_ENV === 'development'
-      if (isLocalEnv) {
-        return NextResponse.redirect(`${origin}${next}`)
-      }
-      if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`)
-      }
-      return NextResponse.redirect(`${origin}${next}`)
+      return NextResponse.redirect(`${redirectOrigin}${next}`)
     }
   }
 
-  return NextResponse.redirect(`${origin}/auth/error`)
+  return NextResponse.redirect(`${redirectOrigin}/auth/error`)
 }

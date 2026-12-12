@@ -2,7 +2,7 @@
  * `env` is parsed once, when the module loads, so each case loads a fresh copy
  * with its own `process.env`.
  */
-function loadEnv(vars: Record<string, string>) {
+function loadEnvModule(vars: Record<string, string | undefined>) {
   const original = process.env
   process.env = {
     ...original,
@@ -12,14 +12,18 @@ function loadEnv(vars: Record<string, string>) {
     ...vars,
   }
   try {
-    let env: typeof import('./env').env | undefined
+    let mod: typeof import('./env') | undefined
     jest.isolateModules(() => {
-      env = require('./env').env
+      mod = require('./env')
     })
-    return env!
+    return mod!
   } finally {
     process.env = original
   }
+}
+
+function loadEnv(vars: Record<string, string>) {
+  return loadEnvModule(vars).env
 }
 
 describe('ANALYTICS_PROVIDER', () => {
@@ -80,5 +84,27 @@ describe('ENABLE_GROUP_DELETION', () => {
       loadEnv({ ENABLE_GROUP_DELETION: 'true', CRON_SECRET: 's3cret' })
         .ENABLE_GROUP_DELETION,
     ).toBe(true)
+  })
+})
+
+describe('effectiveBaseUrl', () => {
+  it('ignores blank NEXT_PUBLIC_BASE_URL and prefers VERCEL_PROJECT_PRODUCTION_URL in production', () => {
+    const mod = loadEnvModule({
+      BASE_URL: '',
+      NEXT_PUBLIC_BASE_URL: '',
+      VERCEL_ENV: 'production',
+      VERCEL_PROJECT_PRODUCTION_URL: 'splity.pethiya.com',
+      VERCEL_URL: 'splity-preview.vercel.app',
+    })
+    expect(mod.effectiveBaseUrl).toBe('https://splity.pethiya.com')
+  })
+
+  it('prefers explicit BASE_URL and strips trailing slash', () => {
+    const mod = loadEnvModule({
+      BASE_URL: 'https://splity.pethiya.com/',
+      VERCEL_ENV: 'production',
+      VERCEL_PROJECT_PRODUCTION_URL: 'other.vercel.app',
+    })
+    expect(mod.effectiveBaseUrl).toBe('https://splity.pethiya.com')
   })
 })

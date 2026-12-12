@@ -1,9 +1,14 @@
 'use server'
 
 import { linkUserInvitesByEmail } from '@/lib/api'
-import { sanitizeNextPath } from '@/lib/supabase/redirect'
+import { effectiveBaseUrl, env } from '@/lib/env'
+import {
+  resolveOriginFromHeaders,
+  sanitizeNextPath,
+} from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
@@ -37,10 +42,12 @@ export async function signupAction(
   const nextPath = sanitizeNextPath(formData.get('next')?.toString())
   const supabase = await createClient()
 
-  const baseUrl =
-    process.env.BASE_URL ??
-    process.env.NEXT_PUBLIC_BASE_URL ??
-    'http://localhost:3000'
+  const requestOrigin = resolveOriginFromHeaders(await headers())
+  const baseUrl = (
+    env.BASE_URL ??
+    requestOrigin ??
+    effectiveBaseUrl
+  ).replace(/\/+$/, '')
 
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
