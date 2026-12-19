@@ -1,0 +1,295 @@
+package app.splity.android.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import app.splity.android.core.todayIsoDate
+import app.splity.android.data.model.CreateCommentRequest
+import app.splity.android.data.model.CreateExpenseRequest
+import app.splity.android.data.model.CreateGroupParticipantInput
+import app.splity.android.data.model.CreateGroupRequest
+import app.splity.android.data.model.ExpenseDetailDto
+import app.splity.android.data.model.ExpenseFormValuesPayload
+import app.splity.android.data.model.GroupScreenResponse
+import app.splity.android.data.model.PaidForShareInput
+import app.splity.android.data.model.PatchGroupRequest
+import app.splity.android.data.remote.SplityApiClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class GroupDetailUiState(
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val isSaving: Boolean = false,
+    val error: String? = null,
+    val data: GroupScreenResponse? = null,
+    val selectedExpense: ExpenseDetailDto? = null,
+    val isLoadingExpense: Boolean = false,
+)
+
+class GroupDetailViewModel(
+    private val apiClient: SplityApiClient,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(GroupDetailUiState())
+    val uiState: StateFlow<GroupDetailUiState> = _uiState.asStateFlow()
+
+    fun load(groupId: String, refresh: Boolean = false) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = !refresh && _uiState.value.data?.group?.id != groupId,
+                isRefreshing = refresh,
+                error = null,
+            )
+            runCatching { apiClient.getGroupDetail(groupId) }
+                .onSuccess { res ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        data = res,
+                        error = null,
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = err.message ?: "Failed to load group.",
+                    )
+                }
+        }
+    }
+
+    fun claimParticipant(groupId: String, participantId: String?, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true)
+            runCatching {
+                apiClient.patchGroup(groupId, PatchGroupRequest(claimParticipantId = participantId))
+            }
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    load(groupId, refresh = true)
+                    onMessage("Updated your participant link")
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    onMessage(err.message ?: "Could not update participant")
+                }
+        }
+    }
+
+    fun toggleSimplifyDebts(groupId: String, simplify: Boolean, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                apiClient.patchGroup(
+                    groupId,
+                    PatchGroupRequest(
+                        simplifyDebts = simplify,
+                        participantId = _uiState.value.data?.myParticipantId,
+                    ),
+                )
+            }
+                .onSuccess {
+                    load(groupId, refresh = true)
+                    onMessage(if (simplify) "Simplify debts enabled" else "Simplify debts disabled")
+                }
+                .onFailure { err ->
+                    onMessage(err.message ?: "Update failed")
+                }
+        }
+    }
+
+    fun updateGroup(
+        groupId: String,
+        name: String,
+        groupType: String,
+        currency: String,
+        currencyCode: String,
+        simplifyDebts: Boolean,
+        participants: List<CreateGroupParticipantInput>,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true)
+            runCatching {
+                apiClient.patchGroup(
+                    groupId,
+                    PatchGroupRequest(
+                        participantId = _uiState.value.data?.myParticipantId,
+                        groupFormValues = CreateGroupRequest(
+                            name = name.trim(),
+                            currency = currency,
+                            currencyCode = currencyCode,
+                            groupType = groupType,
+                            simplifyDebts = simplifyDebts,
+                            participants = participants,
+                        ),
+                    ),
+                )
+            }
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    load(groupId, refresh = true)
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    onError(err.message ?: "Could not update group")
+                }
+        }
+    }
+
+    fun recordSettlement(
+        groupId: String,
+        fromId: String,
+        toId: String,
+        amountMinor: Long,
+        note: String?,
+        onDone: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true)
+            runCatching {
+                apiClient.createExpense(
+                    groupId,
+                    CreateExpenseRequest(
+                        participantId = _uiState.value.data?.myParticipantId,
+                        expenseFormValues = ExpenseFormValuesPayload(
+                            expenseDate = todayIsoDate(),
+                            title = "Settlement payment",
+                            category = 1,
+                            amount = amountMinor,
+                            paidBy = fromId,
+                            paidFor = listOf(PaidForShareInput(participant = toId, shares = 1L)),
+                            splitMode = "EVENLY",
+                            saveDefaultSplittingOptions = false,
+                            isReimbursement = true,
+                            notes = note?.trim()?.ifEmpty { null },
+                            recurrenceRule = "NONE",
+                        ),
+                    ),
+                )
+            }
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    load(groupId, refresh = true)
+                    onDone("Settlement recorded")
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    onDone(err.message ?: "Could not record payment")
+                }
+        }
+    }
+
+    fun saveExpense(
+        groupId: String,
+        expenseId: String?,
+        payload: ExpenseFormValuesPayload,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true)
+            val request = CreateExpenseRequest(
+                participantId = _uiState.value.data?.myParticipantId,
+                expenseFormValues = payload,
+            )
+            runCatching {
+                if (expenseId == null) {
+                    apiClient.createExpense(groupId, request)
+                } else {
+                    apiClient.updateExpense(groupId, expenseId, request)
+                }
+            }
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    load(groupId, refresh = true)
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    onError(err.message ?: "Could not save expense")
+                }
+        }
+    }
+
+    fun deleteExpense(groupId: String, expenseId: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true)
+            runCatching {
+                apiClient.deleteExpense(groupId, expenseId, _uiState.value.data?.myParticipantId)
+            }
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false, selectedExpense = null)
+                    load(groupId, refresh = true)
+                    onDone("Expense deleted")
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    onDone(err.message ?: "Delete failed")
+                }
+        }
+    }
+
+    fun loadExpenseDetail(groupId: String, expenseId: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingExpense = true)
+            runCatching { apiClient.getExpenseDetail(groupId, expenseId) }
+                .onSuccess { res ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingExpense = false,
+                        selectedExpense = res.expense,
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(isLoadingExpense = false)
+                }
+        }
+    }
+
+    fun clearSelectedExpense() {
+        _uiState.value = _uiState.value.copy(selectedExpense = null)
+    }
+
+    fun addComment(groupId: String, expenseId: String, content: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                apiClient.addComment(
+                    groupId,
+                    expenseId,
+                    CreateCommentRequest(
+                        participantId = _uiState.value.data?.myParticipantId,
+                        content = content.trim(),
+                    ),
+                )
+            }
+                .onSuccess {
+                    loadExpenseDetail(groupId, expenseId)
+                    load(groupId, refresh = true)
+                }
+                .onFailure { err -> onError(err.message ?: "Failed to post comment") }
+        }
+    }
+
+    fun deleteComment(groupId: String, expenseId: String, commentId: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { apiClient.deleteComment(groupId, expenseId, commentId) }
+                .onSuccess {
+                    loadExpenseDetail(groupId, expenseId)
+                    load(groupId, refresh = true)
+                }
+                .onFailure { err -> onError(err.message ?: "Could not delete comment") }
+        }
+    }
+
+    class Factory(private val apiClient: SplityApiClient) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return GroupDetailViewModel(apiClient) as T
+        }
+    }
+}

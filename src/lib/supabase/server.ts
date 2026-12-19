@@ -1,5 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getSupabaseConfig, requireSupabaseConfig } from './config'
 
@@ -31,8 +31,23 @@ export async function createClient() {
   })
 }
 
+async function getBearerToken(): Promise<string | null> {
+  try {
+    const headerStore = await headers()
+    const auth = headerStore.get('authorization')
+    if (auth && auth.toLowerCase().startsWith('bearer ')) {
+      const token = auth.slice(7).trim()
+      return token || null
+    }
+  } catch {
+    // headers() may be unavailable outside a request context.
+  }
+  return null
+}
+
 /**
  * Verifies the user's JWT claims via Supabase Auth's local JWKS / WebCrypto check.
+ * Supports both cookie sessions (web) and `Authorization: Bearer <jwt>` (mobile).
  * Returns null if unauthenticated or if Supabase is not configured.
  */
 export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> {
@@ -41,7 +56,10 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.auth.getClaims()
+  const bearerToken = await getBearerToken()
+  const { data, error } = bearerToken
+    ? await supabase.auth.getClaims(bearerToken)
+    : await supabase.auth.getClaims()
   if (error || !data?.claims?.sub) {
     return null
   }

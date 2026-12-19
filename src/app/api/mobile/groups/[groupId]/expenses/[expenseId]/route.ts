@@ -1,0 +1,70 @@
+import { deleteExpense, getExpense, updateExpense } from '@/lib/api'
+import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import { expenseFormSchema } from '@/lib/schemas'
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+
+const updateExpenseBodySchema = z.object({
+  participantId: z.string().optional(),
+  expenseFormValues: expenseFormSchema,
+})
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ groupId: string; expenseId: string }> },
+) {
+  const auth = await requireMobileUser()
+  if (auth.response) return auth.response
+
+  try {
+    const { groupId, expenseId } = await context.params
+    const expense = await getExpense(groupId, expenseId)
+    if (!expense) {
+      return NextResponse.json({ error: 'Expense not found.' }, { status: 404 })
+    }
+    return NextResponse.json({ expense })
+  } catch (err) {
+    return mobileErrorResponse(err, 'Mobile Expense GET')
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ groupId: string; expenseId: string }> },
+) {
+  const auth = await requireMobileUser()
+  if (auth.response) return auth.response
+
+  try {
+    const { groupId, expenseId } = await context.params
+    const body = await request.json()
+    const parsed = updateExpenseBodySchema.parse(body)
+    const expense = await updateExpense(
+      groupId,
+      expenseId,
+      parsed.expenseFormValues,
+      parsed.participantId,
+    )
+    return NextResponse.json({ expenseId: expense.id })
+  } catch (err) {
+    return mobileErrorResponse(err, 'Mobile Expense PATCH')
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ groupId: string; expenseId: string }> },
+) {
+  const auth = await requireMobileUser()
+  if (auth.response) return auth.response
+
+  try {
+    const { groupId, expenseId } = await context.params
+    const url = new URL(request.url)
+    const participantId = url.searchParams.get('participantId') ?? undefined
+    await deleteExpense(groupId, expenseId, participantId)
+    return NextResponse.json({ ok: true })
+  } catch (err) {
+    return mobileErrorResponse(err, 'Mobile Expense DELETE')
+  }
+}

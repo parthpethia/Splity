@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getSupabaseConfig } from './config'
 
 const PROTECTED_PAGE_PREFIXES = ['/groups', '/friends', '/account']
-const PROTECTED_API_PREFIXES = ['/api/trpc', '/api/s3-upload']
+const PROTECTED_API_PREFIXES = ['/api/trpc', '/api/s3-upload', '/api/mobile']
 const AUTH_PAGE_PATHS = ['/login', '/signup']
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
@@ -60,7 +60,14 @@ export async function updateSession(request: NextRequest) {
   })
 
   // Do not run code between createServerClient and supabase.auth.getClaims().
-  const { data } = await supabase.auth.getClaims()
+  const authHeader = request.headers.get('authorization')
+  const bearerToken =
+    authHeader && authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim() || null
+      : null
+  const { data } = bearerToken
+    ? await supabase.auth.getClaims(bearerToken)
+    : await supabase.auth.getClaims()
   const isAuthenticated = Boolean(data?.claims?.sub)
 
   if (!isAuthenticated && isProtectedApi) {
