@@ -143,8 +143,11 @@ function Content({
           <Link className="flex items-center gap-2 w-fit !no-underline" href="/">
             <SplityLogo />
           </Link>
-          <div className="flex flex-col space-y-1 text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             <span>{t('Footer.createdBy')}</span>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/delete-account">Delete Account</Link>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 text-muted-foreground">
