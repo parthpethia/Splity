@@ -93,18 +93,18 @@ describe('effectiveBaseUrl', () => {
       BASE_URL: '',
       NEXT_PUBLIC_BASE_URL: '',
       VERCEL_ENV: 'production',
-      VERCEL_PROJECT_PRODUCTION_URL: 'splity.pethiya.com',
-      VERCEL_URL: 'splity-preview.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'splitsy.pethiya.com',
+      VERCEL_URL: 'splitsy-preview.vercel.app',
     })
-    expect(mod.effectiveBaseUrl).toBe('https://splity.pethiya.com')
+    expect(mod.effectiveBaseUrl).toBe('https://splitsy.pethiya.com')
   })
 
   it('prefers explicit BASE_URL and strips trailing slash', () => {
     const mod = loadEnvModule({
-      BASE_URL: 'https://splity.pethiya.com/',
+      BASE_URL: 'https://splitsy.pethiya.com/',
       VERCEL_ENV: 'production',
       VERCEL_PROJECT_PRODUCTION_URL: 'other.vercel.app',
     })
-    expect(mod.effectiveBaseUrl).toBe('https://splity.pethiya.com')
+    expect(mod.effectiveBaseUrl).toBe('https://splitsy.pethiya.com')
   })
 })

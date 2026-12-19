@@ -145,12 +145,12 @@ export function SettleUpDialog({
     const fromName = getParticipantName(r.from)
     const toName = getParticipantName(r.to)
     const shareUrl = `${window.location.origin}/groups/${groupId}/balances`
-    const message = `Hi ${fromName}, friendly reminder from Splity: you owe ${toName} ${formatted} in "${groupName}". View & settle up here: ${shareUrl}`
+    const message = `Hi ${fromName}, friendly reminder from Splitsy: you owe ${toName} ${formatted} in "${groupName}". View & settle up here: ${shareUrl}`
 
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `Splity reminder · ${groupName}`,
+          title: `Splitsy reminder · ${groupName}`,
           text: message,
           url: shareUrl,
         })

@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Splity"
+rootProject.name = "Splitsy"
 include(":app")

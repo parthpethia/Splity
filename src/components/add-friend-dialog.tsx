@@ -51,7 +51,7 @@ export function AddFriendDialog({
       if (result.friend.friendUserId) {
         toast({
           title: 'Friend added & linked',
-          description: `${name.trim()} is already on Splity and has been linked.`,
+          description: `${name.trim()} is already on Splitsy and has been linked.`,
         })
       } else if (result.inviteResult?.sent) {
         toast({
@@ -127,7 +127,7 @@ export function AddFriendDialog({
               onChange={(e) => setEmail(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              If they already use Splity, balances link automatically. Otherwise,
+              If they already use Splitsy, balances link automatically. Otherwise,
               we&apos;ll email them an invite link to create an account.
             </p>
           </div>

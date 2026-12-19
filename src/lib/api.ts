@@ -1393,14 +1393,14 @@ export async function sendFriendInvite(
       return {
         sent: false,
         alreadyJoined: true,
-        reason: `${friend.name} already has a Splity account and is now linked!`,
+        reason: `${friend.name} already has a Splitsy account and is now linked!`,
       }
     }
   } else {
     return {
       sent: false,
       alreadyJoined: true,
-      reason: `${friend.name} is already on Splity.`,
+      reason: `${friend.name} is already on Splitsy.`,
     }
   }
 

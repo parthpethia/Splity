@@ -28,17 +28,17 @@ import './globals.css'
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('Homepage')
   const description =
-    'Splity is a 100% free web and Android app to split bills and share expenses equally with friends and family. No ads, no paywalls, just sign in and split.'
+    'Splitsy is a 100% free web and Android app to split bills and share expenses equally with friends and family. No ads, no paywalls, just sign in and split.'
   return {
     metadataBase: new URL(effectiveBaseUrl),
     title: {
       default: t('metaTitle'),
-      template: '%s · Splity',
+      template: '%s · Splitsy',
     },
     description,
-    authors: [{ name: 'Splity' }],
-    creator: 'Splity',
-    publisher: 'Splity',
+    authors: [{ name: 'Splitsy' }],
+    creator: 'Splitsy',
+    publisher: 'Splitsy',
     openGraph: {
       title: t('metaTitle'),
       description,
@@ -54,9 +54,9 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     appleWebApp: {
       capable: true,
-      title: 'Splity',
+      title: 'Splitsy',
     },
-    applicationName: 'Splity',
+    applicationName: 'Splitsy',
     icons: [
       {
         url: '/android-chrome-192x192.png',

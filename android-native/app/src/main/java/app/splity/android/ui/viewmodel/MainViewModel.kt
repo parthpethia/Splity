@@ -241,7 +241,7 @@ class MainViewModel(
                 .onSuccess { res ->
                     val inviteNote = when {
                         res.inviteResult?.sent == true -> " · Invite email sent"
-                        res.friend.friendUserId != null -> " · Linked on Splity"
+                        res.friend.friendUserId != null -> " · Linked on Splitsy"
                         else -> ""
                     }
                     showToast("Added ${res.friend.name}$inviteNote")
@@ -260,7 +260,7 @@ class MainViewModel(
                 .onSuccess { res ->
                     val msg = when {
                         res.inviteResult.sent -> "Invite email sent!"
-                        res.inviteResult.alreadyJoined -> res.inviteResult.reason ?: "Already on Splity!"
+                        res.inviteResult.alreadyJoined -> res.inviteResult.reason ?: "Already on Splitsy!"
                         else -> res.inviteResult.reason ?: res.inviteResult.error ?: "Could not send invite."
                     }
                     showToast(msg)

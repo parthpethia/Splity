@@ -343,7 +343,7 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Paste a Splity group link (e.g. https://splity.pethiya.com/groups/abc123) or group ID.",
+                        text = "Paste a Splitsy group link (e.g. https://splitsy.pethiya.com/groups/abc123) or group ID.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

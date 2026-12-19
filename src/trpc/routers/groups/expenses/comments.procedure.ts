@@ -25,7 +25,7 @@ export const createExpenseCommentProcedure = protectedProcedure
   )
   .mutation(async ({ ctx, input }) => {
     const authorName =
-      ctx.user.fullName || ctx.user.email?.split('@')[0] || 'Splity User'
+      ctx.user.fullName || ctx.user.email?.split('@')[0] || 'Splitsy User'
     const comment = await createExpenseComment(input.groupId, input.expenseId, {
       userId: ctx.user.id,
       participantId: input.participantId,

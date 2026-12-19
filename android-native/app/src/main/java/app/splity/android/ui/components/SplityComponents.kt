@@ -142,7 +142,7 @@ fun SplityCard(
 }
 
 @Composable
-fun LoadingScreen(message: String = "Loading Splity...") {
+fun LoadingScreen(message: String = "Loading Splitsy...") {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,

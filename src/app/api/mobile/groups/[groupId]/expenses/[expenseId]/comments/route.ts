@@ -21,7 +21,7 @@ export async function POST(
     const body = await request.json()
     const parsed = commentBodySchema.parse(body)
     const authorName =
-      auth.user.fullName || auth.user.email?.split('@')[0] || 'Splity User'
+      auth.user.fullName || auth.user.email?.split('@')[0] || 'Splitsy User'
     const comment = await createExpenseComment(groupId, expenseId, {
       userId: auth.user.id,
       participantId: parsed.participantId,

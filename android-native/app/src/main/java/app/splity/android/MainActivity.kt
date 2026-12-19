@@ -115,7 +115,7 @@ private fun SplityRoot(mainVm: MainViewModel) {
     }
 
     if (uiState.isCheckingAuth) {
-        LoadingScreen("Starting Splity...")
+        LoadingScreen("Starting Splitsy...")
         return
     }
 

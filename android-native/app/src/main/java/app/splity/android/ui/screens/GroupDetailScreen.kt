@@ -158,7 +158,7 @@ fun GroupDetailScreen(
                                     type = "text/plain"
                                     putExtra(
                                         Intent.EXTRA_TEXT,
-                                        "Join \"${group.name}\" on Splity to track and split expenses together: $url",
+                                        "Join \"${group.name}\" on Splitsy to track and split expenses together: $url",
                                     )
                                 }
                                 context.startActivity(Intent.createChooser(share, "Share group link"))
@@ -250,7 +250,7 @@ fun GroupDetailScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    text = "Tap your name so Splity highlights your balances and shares.",
+                                    text = "Tap your name so Splitsy highlights your balances and shares.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -459,7 +459,7 @@ fun GroupDetailScreen(
                                                         type = "text/plain"
                                                         putExtra(
                                                             Intent.EXTRA_TEXT,
-                                                            "Hi $fromName, friendly reminder from Splity: you owe $toName $formatted in \"${group.name}\". View here: $shareUrl",
+                                                            "Hi $fromName, friendly reminder from Splitsy: you owe $toName $formatted in \"${group.name}\". View here: $shareUrl",
                                                         )
                                                     }
                                                     context.startActivity(Intent.createChooser(share, "Send reminder"))
@@ -747,7 +747,7 @@ fun GroupDetailScreen(
                                 .appendQueryParameter("pn", toName)
                                 .appendQueryParameter("am", majorAmount)
                                 .appendQueryParameter("cu", group.currencyCode ?: "INR")
-                                .appendQueryParameter("tn", "Splity: ${group.name}")
+                                .appendQueryParameter("tn", "Splitsy: ${group.name}")
                                 .build()
                             val intent = Intent(Intent.ACTION_VIEW, uri)
                             val launched = runCatching {
@@ -794,7 +794,7 @@ fun GroupDetailScreen(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Record Settlement in Splity")
+                    Text("Record Settlement in Splitsy")
                 }
             }
         }

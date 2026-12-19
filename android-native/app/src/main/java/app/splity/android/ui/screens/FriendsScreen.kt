@@ -150,7 +150,7 @@ fun FriendsScreen(
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "Hi ${friend.name}, friendly reminder from Splity: your current balance with me is $amountText. Open Splity to settle up!",
+                                    "Hi ${friend.name}, friendly reminder from Splitsy: your current balance with me is $amountText. Open Splitsy to settle up!",
                                 )
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Send reminder"))
@@ -206,7 +206,7 @@ private fun FriendCard(
                         if (friend.friendUserId != null) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "On Splity",
+                                contentDescription = "On Splitsy",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -222,7 +222,7 @@ private fun FriendCard(
                         )
                     } else {
                         Text(
-                            text = if (friend.friendUserId != null) "Linked on Splity" else "No email added",
+                            text = if (friend.friendUserId != null) "Linked on Splitsy" else "No email added",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -331,7 +331,7 @@ fun AddFriendBottomSheet(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "If they already use Splity, they'll be linked automatically. Otherwise we can email them an invite.",
+                text = "If they already use Splitsy, they'll be linked automatically. Otherwise we can email them an invite.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

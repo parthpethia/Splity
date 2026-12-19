@@ -53,7 +53,7 @@ export function SplityLogo({
       <SplityIcon className="h-8 w-8" />
       <span className="flex flex-col leading-none">
         <span className="text-xl font-extrabold tracking-tight text-foreground">
-          Splity
+          Splitsy
         </span>
         {showTagline && (
           <span className="text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">

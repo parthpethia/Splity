@@ -1,6 +1,6 @@
 import { effectiveBaseUrl, env } from './env'
 
-const DEFAULT_FROM_EMAIL = 'Splity <onboarding@resend.dev>'
+const DEFAULT_FROM_EMAIL = 'Splitsy <onboarding@resend.dev>'
 
 export type InviteEmailResult = {
   sent: boolean
@@ -61,16 +61,16 @@ export async function sendFriendInviteEmail({
     ? `${inviterName} (${inviterEmail})`
     : inviterName
 
-  const subject = `${inviterName} invited you to split expenses on Splity`
+  const subject = `${inviterName} invited you to split expenses on Splitsy`
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #111827;">
-      <h2 style="margin: 0 0 12px; font-size: 20px; color: #059669;">You're invited to Splity</h2>
+      <h2 style="margin: 0 0 12px; font-size: 20px; color: #059669;">You're invited to Splitsy</h2>
       <p style="margin: 0 0 16px; line-height: 1.5; font-size: 15px;">
         Hi ${safeFriendName},
       </p>
       <p style="margin: 0 0 16px; line-height: 1.5; font-size: 15px;">
-        <strong>${safeInviterName}</strong> added you as a friend on <strong>Splity</strong> to track and split shared expenses together.
+        <strong>${safeInviterName}</strong> added you as a friend on <strong>Splitsy</strong> to track and split shared expenses together.
       </p>
       <p style="margin: 24px 0;">
         <a href="${safeSignupUrl}" style="display: inline-block; background-color: #059669; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 8px;">
@@ -89,7 +89,7 @@ export async function sendFriendInviteEmail({
   const text = [
     `Hi ${friendName},`,
     '',
-    `${inviterContact} added you as a friend on Splity to track and split shared expenses together.`,
+    `${inviterContact} added you as a friend on Splitsy to track and split shared expenses together.`,
     '',
     `Create your free account using ${to} so your shared expenses link automatically:`,
     signupUrl,

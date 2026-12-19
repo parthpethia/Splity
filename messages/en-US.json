@@ -1,8 +1,8 @@
 {
   "Homepage": {
     "title": "Split expenses <strong>equally</strong> with <strong>Friends & Family</strong>",
-    "metaTitle": "Splity · Free Expense Sharing for Friends & Family",
-    "description": "<strong>Splity</strong> is 100% free forever. Just sign in to split bills equally, track balances with friends and groups, simplify debts, and settle up effortlessly — with zero ads or paywalls.",
+    "metaTitle": "Splitsy · Free Expense Sharing for Friends & Family",
+    "description": "<strong>Splitsy</strong> is 100% free forever. Just sign in to split bills equally, track balances with friends and groups, simplify debts, and settle up effortlessly — with zero ads or paywalls.",
     "button": {
       "groups": "Open dashboard"
     }
@@ -18,7 +18,7 @@
     "retry": "Try again"
   },
   "Footer": {
-    "createdBy": "Splity · 100% Free Splitwise Alternative for Friends & Family"
+    "createdBy": "Splitsy · 100% Free Splitwise Alternative for Friends & Family"
   },
   "Expenses": {
     "title": "Expenses",
@@ -593,7 +593,7 @@
   },
   "Pwa": {
     "updateTitle": "Update available",
-    "updateDescription": "A new version of Splity is available.",
+    "updateDescription": "A new version of Splitsy is available.",
     "reload": "Reload"
   }
 }

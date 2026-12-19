@@ -2,10 +2,10 @@ import { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Splity',
-    short_name: 'Splity',
+    name: 'Splitsy',
+    short_name: 'Splitsy',
     description:
-      'Splity is a 100% free web and Android app to split bills and share expenses equally with friends and family. No ads, no paywalls.',
+      'Splitsy is a 100% free web and Android app to split bills and share expenses equally with friends and family. No ads, no paywalls.',
     start_url: '/groups',
     id: '/groups',
     display: 'standalone',

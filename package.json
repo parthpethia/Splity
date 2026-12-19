@@ -1,8 +1,8 @@
 {
   "name": "splity",
   "version": "1.0.0",
-  "author": "Splity",
-  "description": "Splity - Free expense sharing with friends and family on web and Android.",
+  "author": "Splitsy",
+  "description": "Splitsy - Free expense sharing with friends and family on web and Android.",
   "private": true,
   "engines": {
     "node": ">=24",

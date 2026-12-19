@@ -46,16 +46,16 @@ android {
         )
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
-        buildConfigField("String", "PROD_API_BASE_URL", "\"https://splity.pethiya.com\"")
+        buildConfigField("String", "PROD_API_BASE_URL", "\"https://splitsy.pethiya.com\"")
     }
 
     buildTypes {
         debug {
-            val defaultApiUrl = readEnvProp("SPLITY_MOBILE_API_URL", "http://127.0.0.1:3000")
+            val defaultApiUrl = readEnvProp("SPLITY_MOBILE_API_URL", "https://splitsy.pethiya.com")
             buildConfigField("String", "DEFAULT_API_BASE_URL", "\"$defaultApiUrl\"")
         }
         release {
-            val releaseApiUrl = readEnvProp("SPLITY_PROD_API_URL", "https://splity.pethiya.com")
+            val releaseApiUrl = readEnvProp("SPLITY_PROD_API_URL", "https://splitsy.pethiya.com")
             buildConfigField("String", "DEFAULT_API_BASE_URL", "\"$releaseApiUrl\"")
             isMinifyEnabled = false
             proguardFiles(

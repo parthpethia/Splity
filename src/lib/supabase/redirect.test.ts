@@ -28,12 +28,12 @@ describe('resolveOriginFromHeaders', () => {
     expect(
       resolveOriginFromHeaders(
         makeHeaders({
-          'x-forwarded-host': 'splity.pethiya.com, proxy.internal',
+          'x-forwarded-host': 'splitsy.pethiya.com, proxy.internal',
           'x-forwarded-proto': 'https',
           host: 'internal:3000',
         }),
       ),
-    ).toBe('https://splity.pethiya.com')
+    ).toBe('https://splitsy.pethiya.com')
   })
 
   it('uses http for localhost when proto is omitted', () => {

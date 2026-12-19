@@ -59,7 +59,7 @@ const nextConfig = {
         const hosts = new Set([
           'localhost:3000',
           '10.0.2.2:3000',
-          'splity.pethiya.com',
+          'splitsy.pethiya.com',
           '*.vercel.app',
         ])
 

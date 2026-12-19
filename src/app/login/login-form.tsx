@@ -41,7 +41,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
         <CardTitle className="text-2xl font-bold">
-          Sign in to Splity
+          Sign in to Splitsy
         </CardTitle>
         <CardDescription>
           Free expense sharing with friends and family across web and Android.

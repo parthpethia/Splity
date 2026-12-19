@@ -86,7 +86,7 @@ fun AccountScreen(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = user?.fullName ?: "Splity User",
+                            text = user?.fullName ?: "Splitsy User",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         if (!user?.email.isNullOrBlank()) {
@@ -226,7 +226,7 @@ fun AccountScreen(
 
         item {
             Text(
-                text = "Splity Android · v${BuildConfig.VERSION_NAME} · Created by Parth Pethia",
+                text = "Splitsy Android · v${BuildConfig.VERSION_NAME} · Created by Parth Pethia",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),

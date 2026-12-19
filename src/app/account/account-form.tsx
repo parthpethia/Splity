@@ -35,7 +35,7 @@ export function AccountForm({
       <CardHeader>
         <CardTitle className="text-2xl font-bold">Account Settings</CardTitle>
         <CardDescription>
-          Manage your Splity profile and session.
+          Manage your Splitsy profile and session.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -40,12 +40,12 @@ export function ReimbursementList({
     const toName = getParticipant(reimbursement.to)?.name ?? 'Friend'
     const formatted = formatCurrency(currency, reimbursement.amount, locale)
     const shareUrl = `${window.location.origin}/groups/${groupId}/balances`
-    const msg = `Hi ${fromName}, friendly reminder from Splity: you owe ${toName} ${formatted} in "${groupName}". View & settle up: ${shareUrl}`
+    const msg = `Hi ${fromName}, friendly reminder from Splitsy: you owe ${toName} ${formatted} in "${groupName}". View & settle up: ${shareUrl}`
 
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `Splity reminder · ${groupName}`,
+          title: `Splitsy reminder · ${groupName}`,
           text: msg,
           url: shareUrl,
         })

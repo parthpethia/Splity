@@ -4,8 +4,8 @@ const serverUrl = process.env.CAPACITOR_SERVER_URL ?? 'http://10.0.2.2:3000'
 const isHttp = serverUrl.startsWith('http://')
 
 const config: CapacitorConfig = {
-  appId: 'app.splity.mobile',
-  appName: 'Splity',
+  appId: 'app.splitsy.mobile',
+  appName: 'Splitsy',
   webDir: 'mobile-web',
   server: {
     url: serverUrl,

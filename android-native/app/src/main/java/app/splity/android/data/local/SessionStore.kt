@@ -51,7 +51,12 @@ class SessionStore(private val context: Context) {
     }
 
     val apiBaseUrlFlow: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[Keys.API_BASE_URL]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_API_BASE_URL
+        val raw = prefs[Keys.API_BASE_URL]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_API_BASE_URL
+        if (raw.equals("https://splity.pethiya.com", ignoreCase = true)) {
+            BuildConfig.PROD_API_BASE_URL
+        } else {
+            raw
+        }
     }
 
     val themeModeFlow: Flow<String> = context.dataStore.data.map { prefs ->

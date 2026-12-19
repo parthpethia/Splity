@@ -35,10 +35,10 @@ export function SignupForm({
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
         <CardTitle className="text-2xl font-bold">
-          Create your free Splity account
+          Create your free Splitsy account
         </CardTitle>
         <CardDescription>
-          Join Splity to split bills equally with friends and family — free forever.
+          Join Splitsy to split bills equally with friends and family — free forever.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
