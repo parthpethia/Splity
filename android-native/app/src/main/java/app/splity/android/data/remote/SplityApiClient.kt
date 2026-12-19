@@ -49,6 +49,7 @@ class SplityApiClient(
     private val baseUrl = BuildConfig.PROD_API_BASE_URL.trimEnd('/')
 
     private val client = OkHttpClient.Builder()
+        .dns(ResilientDns)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(25, TimeUnit.SECONDS)
