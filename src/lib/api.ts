@@ -6,7 +6,8 @@ import {
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
 import { getBalances, getPairwiseReimbursements } from '@/lib/balances'
-import { sendFriendInviteEmail } from '@/lib/email'
+import { sendFriendInviteEmail, sendGroupInviteEmail } from '@/lib/email'
+import { isGroupAdmin } from '@/lib/group-admin'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -17,27 +18,51 @@ export { randomId }
 
 export async function createGroup(
   groupFormValues: GroupFormValues,
-  owner?: { userId: string; email?: string | null },
+  owner?: { userId: string; email?: string | null; fullName?: string | null },
 ) {
   const groupId = randomId()
-  const participantsData = groupFormValues.participants.map((p, index) => {
-    const isOwner = owner && (p.userId === owner.userId || index === 0 && !groupFormValues.participants.some((x) => x.userId === owner.userId))
-    return {
-      id: randomId(),
-      name: p.name,
-      email: p.email || (isOwner ? owner?.email ?? null : null),
-      userId: p.userId ?? (isOwner ? owner?.userId ?? null : null),
-    }
-  })
+  const hasExplicitOwner = Boolean(
+    owner && groupFormValues.participants.some((x) => x.userId === owner.userId),
+  )
+
+  const participantsData = await Promise.all(
+    groupFormValues.participants.map(async (p, index) => {
+      const isOwner = Boolean(
+        owner && (p.userId === owner.userId || (!hasExplicitOwner && index === 0)),
+      )
+      const cleanEmail =
+        p.email?.trim().toLowerCase() ||
+        (isOwner ? owner?.email?.trim().toLowerCase() ?? null : null)
+
+      let resolvedUserId =
+        p.userId || (isOwner ? owner?.userId ?? null : null)
+
+      if (!resolvedUserId && cleanEmail) {
+        const matched = await lookupProfileByEmail(cleanEmail)
+        if (matched) {
+          resolvedUserId = matched.id
+        }
+      }
+
+      return {
+        id: randomId(),
+        name: p.name,
+        email: cleanEmail,
+        userId: resolvedUserId,
+      }
+    }),
+  )
 
   const userIdsToLink = Array.from(
     new Set([
       ...(owner ? [owner.userId] : []),
-      ...participantsData.map((p) => p.userId).filter((id): id is string => Boolean(id)),
+      ...participantsData
+        .map((p) => p.userId)
+        .filter((id): id is string => Boolean(id)),
     ]),
   )
 
-  return prisma.group.create({
+  const createdGroup = await prisma.group.create({
     data: {
       id: groupId,
       name: groupFormValues.name,
@@ -67,6 +92,28 @@ export async function createGroup(
     },
     include: { participants: true },
   })
+
+  if (owner) {
+    const inviterName =
+      owner.fullName || owner.email?.split('@')[0] || 'Someone'
+    const unlinkedWithEmail = createdGroup.participants.filter(
+      (p) => p.email && !p.userId,
+    )
+    await Promise.allSettled(
+      unlinkedWithEmail.map((p) =>
+        sendGroupInviteEmail({
+          to: p.email!,
+          participantName: p.name,
+          groupName: createdGroup.name,
+          groupId: createdGroup.id,
+          inviterName,
+          inviterEmail: owner.email,
+        }),
+      ),
+    )
+  }
+
+  return createdGroup
 }
 
 export async function createExpense(
@@ -191,7 +238,18 @@ export async function scheduleGroupDeletion(
   groupId: string,
   groupName: string,
   participantId?: string,
+  actingUserId?: string,
 ) {
+  const existing = await getGroup(groupId)
+  if (!existing) throw new Error('Invalid group ID')
+  if (
+    actingUserId !== undefined &&
+    !existing.isDirect &&
+    !isGroupAdmin(existing, actingUserId)
+  ) {
+    throw new Error('Only the group admin can delete this group.')
+  }
+
   // A single conditional update, so that two concurrent requests cannot both
   // succeed, nor push the deletion date back.
   const { count } = await prisma.group.updateMany({
@@ -211,7 +269,21 @@ export async function scheduleGroupDeletion(
   })
 }
 
-export async function restoreGroup(groupId: string, participantId?: string) {
+export async function restoreGroup(
+  groupId: string,
+  participantId?: string,
+  actingUserId?: string,
+) {
+  const existing = await getGroup(groupId)
+  if (!existing) throw new Error('Invalid group ID')
+  if (
+    actingUserId !== undefined &&
+    !existing.isDirect &&
+    !isGroupAdmin(existing, actingUserId)
+  ) {
+    throw new Error('Only the group admin can restore this group.')
+  }
+
   // Once its deletion date has passed, the group may be being purged: it can
   // no longer be restored.
   const { count } = await prisma.group.updateMany({
@@ -427,13 +499,76 @@ export async function updateGroup(
   groupId: string,
   groupFormValues: GroupFormValues,
   participantId?: string,
+  actingUser?: { userId: string; email?: string | null; fullName?: string | null },
 ) {
   const existingGroup = await getGroup(groupId)
   if (!existingGroup) throw new Error('Invalid group ID')
 
+  if (
+    actingUser !== undefined &&
+    !existingGroup.isDirect &&
+    !isGroupAdmin(existingGroup, actingUser.userId)
+  ) {
+    throw new Error(
+      'Only the group admin can update group settings or manage members.',
+    )
+  }
+
+  const protectedIds = new Set(await getGroupExpensesParticipants(groupId))
+  const removedParticipants = existingGroup.participants.filter(
+    (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
+  )
+  if (removedParticipants.some((p) => protectedIds.has(p.id))) {
+    throw new Error(
+      'Cannot remove a member who is already part of an expense.',
+    )
+  }
+
+  const existingById = new Map(
+    existingGroup.participants.map((p) => [p.id, p]),
+  )
+
+  const resolvedParticipants = await Promise.all(
+    groupFormValues.participants.map(async (participant) => {
+      const existing = participant.id
+        ? existingById.get(participant.id)
+        : undefined
+      const cleanEmail =
+        participant.email !== undefined
+          ? participant.email?.trim().toLowerCase() || null
+          : existing?.email ?? null
+
+      // Preserve an existing claimed userId when editing a member name unless
+      // email changed to a different address.
+      let resolvedUserId =
+        participant.userId ||
+        (existing && (!cleanEmail || existing.email === cleanEmail)
+          ? existing.userId
+          : null)
+
+      if (!resolvedUserId && cleanEmail) {
+        const matched = await lookupProfileByEmail(cleanEmail)
+        if (matched) {
+          resolvedUserId = matched.id
+        }
+      }
+
+      const emailWasAddedOrChanged =
+        Boolean(cleanEmail) &&
+        (!existing || existing.email?.toLowerCase() !== cleanEmail)
+
+      return {
+        ...participant,
+        cleanEmail,
+        resolvedUserId,
+        shouldInvite: Boolean(cleanEmail && !resolvedUserId && emailWasAddedOrChanged),
+      }
+    }),
+  )
+
   await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
 
-  return prisma.group.update({
+  const updated = await prisma.group.update({
     where: { id: groupId },
     data: {
       name: groupFormValues.name,
@@ -447,36 +582,64 @@ export async function updateGroup(
         ? { simplifyDebts: groupFormValues.simplifyDebts }
         : {}),
       participants: {
-        deleteMany: existingGroup.participants.filter(
-          (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
-        ),
-        updateMany: groupFormValues.participants
+        deleteMany: removedParticipants.map((p) => ({ id: p.id })),
+        updateMany: resolvedParticipants
           .filter((participant) => participant.id !== undefined)
           .map((participant) => ({
             where: { id: participant.id },
             data: {
               name: participant.name,
-              ...(participant.email !== undefined
-                ? { email: participant.email || null }
-                : {}),
-              ...(participant.userId !== undefined
-                ? { userId: participant.userId || null }
-                : {}),
+              email: participant.cleanEmail,
+              userId: participant.resolvedUserId,
             },
           })),
         createMany: {
-          data: groupFormValues.participants
+          data: resolvedParticipants
             .filter((participant) => participant.id === undefined)
             .map((participant) => ({
               id: randomId(),
               name: participant.name,
-              email: participant.email || null,
-              userId: participant.userId || null,
+              email: participant.cleanEmail,
+              userId: participant.resolvedUserId,
             })),
         },
       },
     },
+    include: { participants: true },
   })
+
+  // Ensure all linked user accounts see the group on their dashboard
+  const linkedUserIds = Array.from(
+    new Set(
+      updated.participants
+        .map((p) => p.userId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  )
+  await Promise.allSettled(
+    linkedUserIds.map((uid) => ensureUserGroup(uid, groupId)),
+  )
+
+  // Send invite emails to newly added/emailed unlinked members
+  if (actingUser) {
+    const inviterName =
+      actingUser.fullName || actingUser.email?.split('@')[0] || 'Someone'
+    const toInvite = resolvedParticipants.filter((p) => p.shouldInvite)
+    await Promise.allSettled(
+      toInvite.map((p) =>
+        sendGroupInviteEmail({
+          to: p.cleanEmail!,
+          participantName: p.name,
+          groupName: updated.name,
+          groupId: updated.id,
+          inviterName,
+          inviterEmail: actingUser.email,
+        }),
+      ),
+    )
+  }
+
+  return updated
 }
 
 export async function getGroup(groupId: string) {
@@ -926,6 +1089,21 @@ export async function claimGroupParticipant(
   email?: string | null,
 ) {
   await prisma.$transaction(async (tx) => {
+    if (participantId) {
+      const target = await tx.participant.findFirst({
+        where: { id: participantId, groupId },
+        select: { id: true, userId: true, email: true },
+      })
+      if (!target) {
+        throw new Error('Member not found in this group.')
+      }
+      if (target.userId && target.userId !== userId) {
+        throw new Error(
+          'This member is already linked to another Splitsy account.',
+        )
+      }
+    }
+
     await tx.participant.updateMany({
       where: { groupId, userId },
       data: { userId: null },
@@ -933,10 +1111,14 @@ export async function claimGroupParticipant(
 
     if (participantId) {
       await tx.participant.updateMany({
-        where: { id: participantId, groupId },
+        where: {
+          id: participantId,
+          groupId,
+          OR: [{ userId: null }, { userId }],
+        },
         data: {
           userId,
-          ...(email ? { email } : {}),
+          ...(email ? { email: email.trim().toLowerCase() } : {}),
         },
       })
     }
@@ -949,13 +1131,86 @@ export async function updateGroupSimplifyDebts(
   groupId: string,
   simplifyDebts: boolean,
   participantId?: string,
+  actingUserId?: string,
 ) {
+  if (actingUserId !== undefined) {
+    const existing = await getGroup(groupId)
+    if (!existing) throw new Error('Invalid group ID')
+    if (!existing.isDirect && !isGroupAdmin(existing, actingUserId)) {
+      throw new Error('Only the group admin can change debt simplification.')
+    }
+  }
+
   const group = await prisma.group.update({
     where: { id: groupId },
     data: { simplifyDebts },
   })
   await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
   return group
+}
+
+export async function sendGroupParticipantInvite(
+  groupId: string,
+  actingUserId: string,
+  inviterName: string,
+  inviterEmail: string | null,
+  participantId: string,
+) {
+  const group = await getGroup(groupId)
+  if (!group) {
+    return { sent: false, reason: 'Group not found.' }
+  }
+  if (!group.isDirect && !isGroupAdmin(group, actingUserId)) {
+    throw new Error('Only the group admin can send member invites.')
+  }
+
+  const participant = group.participants.find((p) => p.id === participantId)
+  if (!participant) {
+    return { sent: false, reason: 'Member not found in this group.' }
+  }
+  if (!participant.email) {
+    return {
+      sent: false,
+      reason: `${participant.name} does not have an email address. Edit the group to add their email.`,
+    }
+  }
+
+  if (participant.userId) {
+    await ensureUserGroup(participant.userId, groupId)
+    return {
+      sent: false,
+      alreadyJoined: true,
+      reason: `${participant.name} is already linked on Splitsy.`,
+    }
+  }
+
+  const matchedProfile = await lookupProfileByEmail(participant.email)
+  if (matchedProfile) {
+    const alreadyInGroup = group.participants.some(
+      (p) => p.userId === matchedProfile.id,
+    )
+    if (!alreadyInGroup) {
+      await prisma.participant.update({
+        where: { id: participant.id },
+        data: { userId: matchedProfile.id },
+      })
+    }
+    await ensureUserGroup(matchedProfile.id, groupId)
+    return {
+      sent: false,
+      alreadyJoined: true,
+      reason: `${participant.name} already has a Splitsy account and is now linked!`,
+    }
+  }
+
+  return sendGroupInviteEmail({
+    to: participant.email,
+    participantName: participant.name,
+    groupName: group.name,
+    groupId: group.id,
+    inviterName,
+    inviterEmail,
+  })
 }
 
 async function getExpensesForGroupsBatched(groupIds: string[]) {

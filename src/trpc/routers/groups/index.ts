@@ -12,6 +12,7 @@ import {
   allUserActivitiesProcedure,
   claimParticipantProcedure,
   dashboardGroupsProcedure,
+  inviteGroupParticipantProcedure,
   syncUserGroupProcedure,
   toggleSimplifyDebtsProcedure,
 } from './account.procedure'
@@ -31,6 +32,7 @@ export const groupsRouter = createTRPCRouter({
   sync: syncUserGroupProcedure,
   claimParticipant: claimParticipantProcedure,
   toggleSimplifyDebts: toggleSimplifyDebtsProcedure,
+  inviteParticipant: inviteGroupParticipantProcedure,
   allActivities: allUserActivitiesProcedure,
   create: createGroupProcedure,
   update: updateGroupProcedure,

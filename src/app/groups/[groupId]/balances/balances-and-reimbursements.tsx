@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TrackPage } from '@/lib/analytics/track-page'
+import { isGroupAdmin } from '@/lib/group-admin'
 import { useActiveUser } from '@/lib/hooks'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
@@ -30,6 +31,7 @@ export default function BalancesAndReimbursements() {
     trpc.groups.balances.list.useQuery({
       groupId,
     })
+  const { data: meData } = trpc.me.useQuery()
   const toggleSimplify = trpc.groups.toggleSimplifyDebts.useMutation()
   const t = useTranslations('Balances')
 
@@ -84,7 +86,10 @@ export default function BalancesAndReimbursements() {
               <Checkbox
                 id="simplify-debts-toggle"
                 checked={balancesData.simplifyDebts}
-                disabled={toggleSimplify.isPending}
+                disabled={
+                  toggleSimplify.isPending ||
+                  !isGroupAdmin(group, meData?.user?.id)
+                }
                 onCheckedChange={async (checked) => {
                   await toggleSimplify.mutateAsync({
                     groupId,
@@ -102,6 +107,11 @@ export default function BalancesAndReimbursements() {
                 className="text-xs sm:text-sm font-normal cursor-pointer"
               >
                 Simplify group debts (fewer total transfers)
+                {!isGroupAdmin(group, meData?.user?.id) && (
+                  <span className="ml-1.5 text-xs text-muted-foreground">
+                    (admin only)
+                  </span>
+                )}
               </Label>
             </div>
           )}

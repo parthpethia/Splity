@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -29,12 +30,14 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -110,6 +113,7 @@ fun GroupDetailScreen(
     onOpenExpense: (String) -> Unit,
     onClaimParticipant: (String?) -> Unit,
     onToggleSimplifyDebts: (Boolean) -> Unit,
+    onInviteParticipant: (String) -> Unit,
     onEditGroup: () -> Unit,
     onRecordSettlement: (fromId: String, toId: String, amountMinor: Long, note: String?) -> Unit,
     onSaveUpiId: (recipientKey: String, upiId: String) -> Unit,
@@ -241,7 +245,8 @@ fun GroupDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Claim participant banner if unlinked
-                if (myParticipantId == null && participants.isNotEmpty()) {
+                val unclaimedParticipants = participants.filter { it.userId == null }
+                if (myParticipantId == null && unclaimedParticipants.isNotEmpty()) {
                     item {
                         SplityCard {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,7 +265,7 @@ fun GroupDetailScreen(
                                         .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    participants.filter { it.userId == null }.ifEmpty { participants }.forEach { p ->
+                                    unclaimedParticipants.forEach { p ->
                                         FilterChip(
                                             selected = false,
                                             onClick = { onClaimParticipant(p.id) },
@@ -630,15 +635,50 @@ fun GroupDetailScreen(
     // Group Settings Bottom Sheet
     if (showSettingsSheet && data != null) {
         val group = data.group
+        val isAdmin = data.isAdmin
+        val claimableParticipants = group.participants.filter {
+            it.userId == null || it.id == data.myParticipantId
+        }
         ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Group Settings", style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Group Settings", style = MaterialTheme.typography.titleLarge)
+                    if (isAdmin) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    "Admin",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -648,50 +688,115 @@ fun GroupDetailScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Simplify debts", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Combine indirect debts into fewer settlements.",
+                            text = if (isAdmin) {
+                                "Combine indirect debts into fewer settlements."
+                            } else {
+                                "Managed by the group admin."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Switch(
                         checked = group.simplifyDebts,
+                        enabled = isAdmin,
                         onCheckedChange = { onToggleSimplifyDebts(it) },
                     )
                 }
 
-                HorizontalDivider()
-
-                Text("Who are you in this group?", style = MaterialTheme.typography.titleMedium)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    group.participants.forEach { p ->
-                        FilterChip(
-                            selected = p.id == data.myParticipantId,
-                            onClick = {
-                                onClaimParticipant(p.id)
-                                showSettingsSheet = false
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(p.name) },
-                        )
+                if (claimableParticipants.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Who are you in this group?", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        claimableParticipants.forEach { p ->
+                            FilterChip(
+                                selected = p.id == data.myParticipantId,
+                                onClick = {
+                                    onClaimParticipant(p.id)
+                                    showSettingsSheet = false
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text(p.name) },
+                            )
+                        }
                     }
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        showSettingsSheet = false
-                        onEditGroup()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text("Edit group name, currency & members")
+                HorizontalDivider()
+
+                Text("Members (${group.participants.size})", style = MaterialTheme.typography.titleMedium)
+                group.participants.forEach { p ->
+                    val memberIsAdmin = data.adminUserId != null && p.userId == data.adminUserId
+                    val isLinked = !p.userId.isNullOrBlank()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = buildString {
+                                    append(p.name)
+                                    if (p.id == data.myParticipantId) append(" (You)")
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = when {
+                                    memberIsAdmin -> "Group Admin"
+                                    isLinked -> "On Splitsy"
+                                    !p.email.isNullOrBlank() -> "${p.email} · Invite pending"
+                                    else -> "Not linked yet"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (isAdmin && !isLinked && !p.email.isNullOrBlank()) {
+                            OutlinedButton(
+                                onClick = { onInviteParticipant(p.id) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Icon(Icons.Rounded.MailOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Invite")
+                            }
+                        }
+                    }
+                }
+
+                if (isAdmin) {
+                    OutlinedButton(
+                        onClick = {
+                            showSettingsSheet = false
+                            onEditGroup()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text("Edit group name, currency & members")
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Only the group admin can add or remove members, edit currency, or change group settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
                 }
             }
         }

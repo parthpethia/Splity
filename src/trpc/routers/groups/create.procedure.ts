@@ -13,6 +13,7 @@ export const createGroupProcedure = protectedProcedure
     const group = await createGroup(groupFormValues, {
       userId: ctx.user.id,
       email: ctx.user.email,
+      fullName: ctx.user.fullName,
     })
     return { groupId: group.id }
   })

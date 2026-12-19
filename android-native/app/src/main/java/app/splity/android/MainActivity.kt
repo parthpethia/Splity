@@ -328,6 +328,9 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     onToggleSimplifyDebts = { simplify ->
                         groupVm.toggleSimplifyDebts(groupId, simplify) { msg -> mainVm.showToast(msg) }
                     },
+                    onInviteParticipant = { pid ->
+                        groupVm.inviteParticipant(groupId, pid) { msg -> mainVm.showToast(msg) }
+                    },
                     onEditGroup = { navController.navigate("group/$groupId/edit") },
                     onRecordSettlement = { fromId, toId, amountMinor, note ->
                         groupVm.recordSettlement(groupId, fromId, toId, amountMinor, note) { msg ->

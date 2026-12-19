@@ -9,6 +9,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { isGroupAdmin } from '@/lib/group-admin'
+import { trpc } from '@/trpc/client'
 import { Pencil } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -17,6 +19,8 @@ import { useCurrentGroup } from '../current-group-context'
 export default function GroupInformation({ groupId }: { groupId: string }) {
   const t = useTranslations('Information')
   const { isLoading, group } = useCurrentGroup()
+  const { data: meData } = trpc.me.useQuery()
+  const canEdit = !isLoading && isGroupAdmin(group, meData?.user?.id)
 
   return (
     <>
@@ -24,11 +28,13 @@ export default function GroupInformation({ groupId }: { groupId: string }) {
         <CardHeader>
           <CardTitle className="flex justify-between">
             <span>{t('title')}</span>
-            <Button size="icon" asChild className="-mb-12">
-              <Link href={`/groups/${groupId}/edit`}>
-                <Pencil className="w-4 h-4" />
-              </Link>
-            </Button>
+            {canEdit && (
+              <Button size="icon" asChild className="-mb-12">
+                <Link href={`/groups/${groupId}/edit`}>
+                  <Pencil className="w-4 h-4" />
+                </Link>
+              </Button>
+            )}
           </CardTitle>
           <CardDescription className="mr-12">
             {t('description')}

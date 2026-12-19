@@ -14,6 +14,7 @@ import app.splity.android.data.model.ExpenseDetailResponse
 import app.splity.android.data.model.ExpenseIdResponse
 import app.splity.android.data.model.GroupCreateResponse
 import app.splity.android.data.model.GroupScreenResponse
+import app.splity.android.data.model.InviteParticipantRequest
 import app.splity.android.data.model.PatchGroupRequest
 import app.splity.android.data.model.SendInviteResponse
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,14 @@ class SplityApiClient(
             "/api/mobile/friends/$friendId/invite",
             SendInviteResponse.serializer(),
             "{}",
+        )
+
+    suspend fun inviteGroupParticipant(groupId: String, participantId: String): SendInviteResponse =
+        request(
+            "POST",
+            "/api/mobile/groups/$groupId/invite",
+            SendInviteResponse.serializer(),
+            json.encodeToString(InviteParticipantRequest.serializer(), InviteParticipantRequest(participantId)),
         )
 
     suspend fun removeFriend(friendId: String) {

@@ -115,6 +115,7 @@ function ActiveUserForm({
 }) {
   const t = useTranslations('Expenses.ActiveUserModal')
   const [selected, setSelected] = useState('None')
+  const { data: meData } = trpc.me.useQuery()
   const claimParticipant = trpc.groups.claimParticipant.useMutation()
   const utils = trpc.useUtils()
 
@@ -145,14 +146,32 @@ function ActiveUserForm({
               {t('nobody')}
             </Label>
           </div>
-          {group?.participants.map((participant) => (
-            <div key={participant.id} className="flex items-center space-x-2">
-              <RadioGroupItem value={participant.id} id={participant.id} />
-              <Label htmlFor={participant.id} className="flex-1">
-                {participant.name}
-              </Label>
-            </div>
-          ))}
+          {group?.participants.map((participant) => {
+            const claimedByOther = Boolean(
+              participant.userId && participant.userId !== meData?.user?.id,
+            )
+            return (
+              <div key={participant.id} className="flex items-center space-x-2">
+                <RadioGroupItem
+                  value={participant.id}
+                  id={participant.id}
+                  disabled={claimedByOther}
+                />
+                <Label
+                  htmlFor={participant.id}
+                  className={cn(
+                    'flex-1',
+                    claimedByOther && 'text-muted-foreground opacity-60',
+                  )}
+                >
+                  {participant.name}
+                  {claimedByOther && (
+                    <span className="ml-2 text-xs">(Already linked)</span>
+                  )}
+                </Label>
+              </div>
+            )
+          })}
         </div>
       </RadioGroup>
       <Button type="submit">{t('save')}</Button>

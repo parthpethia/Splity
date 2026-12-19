@@ -190,6 +190,12 @@ data class InviteResultDto(
     val alreadyJoined: Boolean = false,
     val reason: String? = null,
     val error: String? = null,
+    val signupUrl: String? = null,
+)
+
+@Serializable
+data class InviteParticipantRequest(
+    val participantId: String,
 )
 
 @Serializable
@@ -263,6 +269,8 @@ data class BootstrapResponse(
 @Serializable
 data class GroupScreenResponse(
     val group: GroupRecordDto,
+    val isAdmin: Boolean = false,
+    val adminUserId: String? = null,
     val myParticipantId: String? = null,
     val expenses: List<ExpenseDto> = emptyList(),
     val balances: Map<String, BalanceEntryDto> = emptyMap(),

@@ -1,4 +1,8 @@
-import { buildFriendInviteUrl, sendFriendInviteEmail } from './email'
+import {
+  buildFriendInviteUrl,
+  sendFriendInviteEmail,
+  sendGroupInviteEmail,
+} from './email'
 
 const mockSend = jest.fn()
 
@@ -66,5 +70,31 @@ describe('email service', () => {
       sent: false,
       reason: 'Domain not verified',
     })
+  })
+
+  it('sends a group invite email with group-specific signup redirect', async () => {
+    mockSend.mockResolvedValueOnce({ data: { id: 'email_456' }, error: null })
+
+    const result = await sendGroupInviteEmail({
+      to: 'neha@example.com',
+      participantName: 'Neha',
+      groupName: 'Goa Trip',
+      groupId: 'grp_123',
+      inviterName: 'Parth',
+      inviterEmail: 'parth@example.com',
+    })
+
+    expect(result).toEqual({
+      sent: true,
+      id: 'email_456',
+      signupUrl:
+        'https://splity.example.com/signup?email=neha%40example.com&next=%2Fgroups%2Fgrp_123',
+    })
+    expect(mockSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: ['neha@example.com'],
+        subject: 'Parth added you to "Goa Trip" on Splitsy',
+      }),
+    )
   })
 })

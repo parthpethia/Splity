@@ -4,10 +4,12 @@ import {
   getAllUserActivities,
   getUserDashboardGroups,
   removeUserGroup,
+  sendGroupParticipantInvite,
   updateGroupSimplifyDebts,
 } from '@/lib/api'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { protectedProcedure } from '@/trpc/init'
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 export const dashboardGroupsProcedure = protectedProcedure
@@ -75,13 +77,51 @@ export const toggleSimplifyDebtsProcedure = protectedProcedure
       participantId: z.string().optional(),
     }),
   )
-  .mutation(async ({ input }) => {
-    await updateGroupSimplifyDebts(
-      input.groupId,
-      input.simplifyDebts,
-      input.participantId,
-    )
-    return { ok: true }
+  .mutation(async ({ ctx, input }) => {
+    try {
+      await updateGroupSimplifyDebts(
+        input.groupId,
+        input.simplifyDebts,
+        input.participantId,
+        ctx.user.id,
+      )
+      return { ok: true }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not update setting.'
+      if (msg.toLowerCase().includes('only the group admin')) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
+      }
+      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+    }
+  })
+
+export const inviteGroupParticipantProcedure = protectedProcedure
+  .input(
+    z.object({
+      groupId: z.string().min(1).max(64),
+      participantId: z.string().min(1).max(64),
+    }),
+  )
+  .mutation(async ({ ctx, input }) => {
+    const inviterName =
+      ctx.user.fullName || ctx.user.email?.split('@')[0] || 'Someone'
+    try {
+      const inviteResult = await sendGroupParticipantInvite(
+        input.groupId,
+        ctx.user.id,
+        inviterName,
+        ctx.user.email,
+        input.participantId,
+      )
+      return { inviteResult }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not send invite.'
+      if (msg.toLowerCase().includes('only the group admin')) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
+      }
+      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+    }
   })
 
 export const allUserActivitiesProcedure = protectedProcedure

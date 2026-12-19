@@ -14,6 +14,7 @@ import {
   getPairwiseReimbursements,
   getSuggestedReimbursements,
 } from '@/lib/balances'
+import { getGroupAdminUserId, isGroupAdmin } from '@/lib/group-admin'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
 import { groupFormSchema } from '@/lib/schemas'
 import {
@@ -85,6 +86,8 @@ export async function GET(
 
     return NextResponse.json({
       group,
+      isAdmin: isGroupAdmin(group, auth.user.id),
+      adminUserId: getGroupAdminUserId(group),
       myParticipantId,
       expenses,
       balances,
@@ -127,6 +130,7 @@ export async function PATCH(
         groupId,
         parsed.simplifyDebts,
         parsed.participantId,
+        auth.user.id,
       )
     }
 
@@ -140,7 +144,11 @@ export async function PATCH(
     }
 
     if (parsed.groupFormValues) {
-      await updateGroup(groupId, parsed.groupFormValues, parsed.participantId)
+      await updateGroup(groupId, parsed.groupFormValues, parsed.participantId, {
+        userId: auth.user.id,
+        email: auth.user.email,
+        fullName: auth.user.fullName,
+      })
     }
 
     const updated = await getGroup(groupId)

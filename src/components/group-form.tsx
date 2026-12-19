@@ -1,6 +1,7 @@
 import { DeleteGroupButton } from '@/components/delete-group-button'
 import { GROUP_TYPE_OPTIONS } from '@/components/group-type-badge'
 import { SubmitButton } from '@/components/submit-button'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -33,10 +34,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useToast } from '@/components/ui/use-toast'
 import { Locale } from '@/i18n/request'
 import { useAnalytics } from '@/lib/analytics/context'
 import { getGroup } from '@/lib/api'
 import { defaultCurrencyList, getCurrency } from '@/lib/currency'
+import { getGroupAdminUserId } from '@/lib/group-admin'
 import {
   GROUP_INFORMATION_MAX,
   GroupFormInput,
@@ -46,7 +49,7 @@ import {
 } from '@/lib/schemas'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { trpc } from '@/trpc/client'
-import { Plus, Save, Trash2 } from 'lucide-react'
+import { Mail, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -108,9 +111,14 @@ export function GroupForm({
     keyName: 'key',
   })
   const sendEvent = useAnalytics()
+  const { toast } = useToast()
+  const utils = trpc.useUtils()
   const { data: meData } = trpc.me.useQuery()
   const { data: friendsData } = trpc.friends.list.useQuery()
+  const inviteParticipant = trpc.groups.inviteParticipant.useMutation()
+  const [invitingId, setInvitingId] = useState<string | null>(null)
   const [didPrefillMe, setDidPrefillMe] = useState(false)
+  const adminUserId = group ? getGroupAdminUserId(group) : meData?.user?.id ?? null
 
   const [activeUser, setActiveUser] = useState<string | null>(null)
   useEffect(() => {
@@ -323,64 +331,195 @@ export function GroupForm({
             <CardDescription>{t('Participants.description')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <ul className="flex flex-col gap-2">
-              {fields.map((item, index) => (
-                <li key={item.key}>
-                  <FormField
-                    control={form.control}
-                    name={`participants.${index}.name`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sr-only">
-                          Participant #{index + 1}
-                        </FormLabel>
-                        <FormControl>
-                          <div className="flex gap-2">
-                            <Input
-                              className="text-base"
-                              {...field}
-                              placeholder={t('Participants.new')}
-                            />
-                            {item.id &&
-                            protectedParticipantIds.includes(item.id) ? (
-                              <HoverCard>
-                                <HoverCardTrigger>
-                                  <Button
-                                    variant="ghost"
-                                    className="text-destructive-"
-                                    type="button"
-                                    size="icon"
-                                    disabled
-                                  >
-                                    <Trash2 className="w-4 h-4 text-destructive opacity-50" />
-                                  </Button>
-                                </HoverCardTrigger>
-                                <HoverCardContent
-                                  align="end"
-                                  className="text-sm"
-                                >
-                                  {t('Participants.protectedParticipant')}
-                                </HoverCardContent>
-                              </HoverCard>
-                            ) : (
+            <ul className="flex flex-col gap-3">
+              {fields.map((item, index) => {
+                const existingParticipant = group?.participants.find(
+                  (p) => p.id === item.id,
+                )
+                const isAdminMember = Boolean(
+                  adminUserId && existingParticipant?.userId === adminUserId,
+                )
+                const isLinkedMember = Boolean(existingParticipant?.userId)
+                const currentEmail = form.watch(`participants.${index}.email`)
+
+                return (
+                  <li
+                    key={item.key}
+                    className="rounded-lg border bg-muted/20 p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Member #{index + 1}
+                        </span>
+                        {isAdminMember && (
+                          <Badge
+                            variant="secondary"
+                            className="gap-1 text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          >
+                            <ShieldCheck className="h-3 w-3" />
+                            Admin
+                          </Badge>
+                        )}
+                        {existingParticipant && !isAdminMember && (
+                          <Badge variant="outline" className="text-[11px]">
+                            {isLinkedMember
+                              ? 'On Splitsy'
+                              : existingParticipant.email
+                                ? 'Invite pending'
+                                : 'Unlinked'}
+                          </Badge>
+                        )}
+                      </div>
+                      {existingParticipant &&
+                        !isLinkedMember &&
+                        existingParticipant.email && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs gap-1"
+                            disabled={
+                              inviteParticipant.isPending &&
+                              invitingId === existingParticipant.id
+                            }
+                            onClick={async () => {
+                              if (!group) return
+                              setInvitingId(existingParticipant.id)
+                              try {
+                                const res =
+                                  await inviteParticipant.mutateAsync({
+                                    groupId: group.id,
+                                    participantId: existingParticipant.id,
+                                  })
+                                const r = res.inviteResult
+                                if ('alreadyJoined' in r && r.alreadyJoined) {
+                                  toast({
+                                    title: 'Member linked!',
+                                    description: r.reason,
+                                  })
+                                  await utils.groups.invalidate()
+                                } else if (r.sent) {
+                                  toast({
+                                    title: 'Invite sent',
+                                    description: `Emailed ${existingParticipant.email} a link to join "${group.name}".`,
+                                  })
+                                } else {
+                                  toast({
+                                    title: 'Invite link ready',
+                                    description:
+                                      r.reason ??
+                                      'Share the group invite link with them directly.',
+                                  })
+                                }
+                              } catch (err) {
+                                toast({
+                                  title: 'Could not invite member',
+                                  description:
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Please try again.',
+                                  variant: 'destructive',
+                                })
+                              } finally {
+                                setInvitingId(null)
+                              }
+                            }}
+                          >
+                            <Mail className="h-3 w-3" />
+                            Invite
+                          </Button>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <FormField
+                        control={form.control}
+                        name={`participants.${index}.name`}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel className="sr-only">
+                              Participant #{index + 1} name
+                            </FormLabel>
+                            <FormControl>
+                              <Input
+                                className="text-base"
+                                {...field}
+                                placeholder={t('Participants.new')}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <div className="flex gap-2">
+                        <FormField
+                          control={form.control}
+                          name={`participants.${index}.email`}
+                          render={({ field }) => (
+                            <FormItem className="flex-1">
+                              <FormLabel className="sr-only">
+                                Participant #{index + 1} email
+                              </FormLabel>
+                              <FormControl>
+                                <Input
+                                  type="email"
+                                  className="text-base"
+                                  disabled={isLinkedMember}
+                                  placeholder="Email (optional, for invite)"
+                                  value={field.value ?? ''}
+                                  onChange={field.onChange}
+                                  onBlur={field.onBlur}
+                                  name={field.name}
+                                  ref={field.ref}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        {item.id &&
+                        (protectedParticipantIds.includes(item.id) ||
+                          isAdminMember) ? (
+                          <HoverCard>
+                            <HoverCardTrigger>
                               <Button
                                 variant="ghost"
-                                className="text-destructive"
-                                onClick={() => remove(index)}
+                                className="text-destructive-"
                                 type="button"
                                 size="icon"
+                                disabled
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Trash2 className="w-4 h-4 text-destructive opacity-50" />
                               </Button>
-                            )}
-                          </div>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                            </HoverCardTrigger>
+                            <HoverCardContent align="end" className="text-sm">
+                              {isAdminMember
+                                ? 'The group admin cannot be removed.'
+                                : t('Participants.protectedParticipant')}
+                            </HoverCardContent>
+                          </HoverCard>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            className="text-destructive shrink-0"
+                            onClick={() => remove(index)}
+                            type="button"
+                            size="icon"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    {!isLinkedMember && currentEmail && !existingParticipant && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Will auto-link if registered, or receive an email invite on save.
+                      </p>
                     )}
-                  />
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
           </CardContent>
           <CardFooter className="flex flex-col items-start gap-3">

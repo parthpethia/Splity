@@ -101,6 +101,27 @@ class GroupDetailViewModel(
         }
     }
 
+    fun inviteParticipant(groupId: String, participantId: String, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                apiClient.inviteGroupParticipant(groupId, participantId)
+            }
+                .onSuccess { res ->
+                    val r = res.inviteResult
+                    val msg = when {
+                        r.alreadyJoined -> r.reason ?: "Already on Splitsy — linked!"
+                        r.sent -> "Invite email sent!"
+                        else -> r.reason ?: "Share the group link directly to invite them."
+                    }
+                    load(groupId, refresh = true)
+                    onMessage(msg)
+                }
+                .onFailure { err ->
+                    onMessage(err.message ?: "Could not send invite")
+                }
+        }
+    }
+
     fun updateGroup(
         groupId: String,
         name: String,

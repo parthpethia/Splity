@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -244,60 +246,117 @@ fun CreateOrEditGroupScreen(
                     }
 
                     participants.forEachIndexed { index, member ->
-                        Row(
+                        val isAdminMember = existingGroup != null &&
+                            member.userId != null &&
+                            member.userId == existingGroup.createdByUserId
+                        val isLinkedMember = !member.userId.isNullOrBlank()
+
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            OutlinedTextField(
-                                value = member.name,
-                                onValueChange = { updated ->
-                                    participants[index] = member.copy(name = updated)
-                                },
-                                label = { Text("Member ${index + 1}") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                            if (participants.size > 1) {
-                                IconButton(onClick = { participants.removeAt(index) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = member.name,
+                                    onValueChange = { updated ->
+                                        participants[index] = member.copy(name = updated)
+                                    },
+                                    label = {
+                                        Text(
+                                            when {
+                                                isAdminMember -> "Member ${index + 1} (Admin)"
+                                                isLinkedMember -> "Member ${index + 1} (On Splitsy)"
+                                                !member.email.isNullOrBlank() -> "Member ${index + 1} (Invite)"
+                                                else -> "Member ${index + 1}"
+                                            },
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                if (participants.size > 1 && !isAdminMember) {
+                                    IconButton(onClick = { participants.removeAt(index) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove")
+                                    }
+                                } else if (isAdminMember) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = "Group Admin",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    )
                                 }
                             }
+                            OutlinedTextField(
+                                value = member.email.orEmpty(),
+                                onValueChange = { updated ->
+                                    participants[index] = member.copy(email = updated.ifBlank { null })
+                                },
+                                enabled = !isLinkedMember,
+                                placeholder = { Text("Email (optional — auto-links or sends invite)") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Email,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                            )
                         }
                     }
 
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedTextField(
                             value = newMemberName,
                             onValueChange = { newMemberName = it },
                             placeholder = { Text("Add member name") },
                             singleLine = true,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         )
-                        Button(
-                            onClick = {
-                                val trimmed = newMemberName.trim()
-                                if (trimmed.length >= 2 && participants.none { it.name.equals(trimmed, ignoreCase = true) }) {
-                                    participants.add(
-                                        CreateGroupParticipantInput(
-                                            name = trimmed,
-                                            email = newMemberEmail.trim().ifEmpty { null },
-                                        ),
-                                    )
-                                    newMemberName = ""
-                                    newMemberEmail = ""
-                                }
-                            },
-                            enabled = newMemberName.trim().length >= 2,
-                            shape = RoundedCornerShape(12.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            OutlinedTextField(
+                                value = newMemberEmail,
+                                onValueChange = { newMemberEmail = it },
+                                placeholder = { Text("Email (optional, for invite)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            Button(
+                                onClick = {
+                                    val trimmed = newMemberName.trim()
+                                    if (trimmed.length >= 2 && participants.none { it.name.equals(trimmed, ignoreCase = true) }) {
+                                        participants.add(
+                                            CreateGroupParticipantInput(
+                                                name = trimmed,
+                                                email = newMemberEmail.trim().ifEmpty { null },
+                                            ),
+                                        )
+                                        newMemberName = ""
+                                        newMemberEmail = ""
+                                    }
+                                },
+                                enabled = newMemberName.trim().length >= 2,
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

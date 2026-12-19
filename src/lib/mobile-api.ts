@@ -32,6 +32,11 @@ export function mobileErrorResponse(err: unknown, context = 'Mobile API') {
   }
   const message =
     err instanceof Error ? err.message : 'An unexpected error occurred.'
-  const status = message.toLowerCase().includes('not found') ? 404 : 400
+  const lower = message.toLowerCase()
+  const status = lower.includes('only the group admin')
+    ? 403
+    : lower.includes('not found')
+      ? 404
+      : 400
   return NextResponse.json({ error: message }, { status })
 }

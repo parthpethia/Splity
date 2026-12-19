@@ -12,7 +12,7 @@ export const deleteGroupProcedure = protectedProcedure
       participantId: z.string().optional(),
     }),
   )
-  .mutation(async ({ input: { groupId, groupName, participantId } }) => {
+  .mutation(async ({ ctx, input: { groupId, groupName, participantId } }) => {
     // Restoring stays available while the feature is disabled, so that groups
     // scheduled before it was turned off can still be saved.
     const { enableGroupDeletion } = await getRuntimeFeatureFlags()
@@ -22,5 +22,13 @@ export const deleteGroupProcedure = protectedProcedure
         message: 'Group deletion is not enabled on this instance.',
       })
     }
-    await scheduleGroupDeletion(groupId, groupName, participantId)
+    try {
+      await scheduleGroupDeletion(groupId, groupName, participantId, ctx.user.id)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not delete group.'
+      if (msg.toLowerCase().includes('only the group admin')) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
+      }
+      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+    }
   })

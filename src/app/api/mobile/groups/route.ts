@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     const group = await createGroup(parsed, {
       userId: auth.user.id,
       email: auth.user.email,
+      fullName: auth.user.fullName,
     })
     return NextResponse.json({ group }, { status: 201 })
   } catch (err) {
