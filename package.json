@@ -107,7 +107,7 @@
     "zod": "^4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.3",
+    "@capacitor/cli": "^9.1.0",
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.2",
