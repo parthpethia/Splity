@@ -17,6 +17,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 @Serializable
@@ -79,6 +80,11 @@ class SupabaseAuthClient {
 
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val apiKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    private val emailRedirectTo: String
+        get() = URLEncoder.encode(
+            "${BuildConfig.PROD_API_BASE_URL.trimEnd('/')}/auth/callback",
+            "UTF-8",
+        )
 
     suspend fun signInWithPassword(email: String, password: String): AuthOutcome =
         withContext(Dispatchers.IO) {
@@ -114,7 +120,7 @@ class SupabaseAuthClient {
             )
             SplityLogger.net("POST /auth/v1/signup")
             val req = Request.Builder()
-                .url("$baseUrl/auth/v1/signup")
+                .url("$baseUrl/auth/v1/signup?redirect_to=$emailRedirectTo")
                 .addHeader("apikey", apiKey)
                 .addHeader("Content-Type", "application/json")
                 .post(payload.toRequestBody(mediaType))
@@ -146,7 +152,7 @@ class SupabaseAuthClient {
             )
             SplityLogger.net("POST /auth/v1/otp")
             val req = Request.Builder()
-                .url("$baseUrl/auth/v1/otp")
+                .url("$baseUrl/auth/v1/otp?redirect_to=$emailRedirectTo")
                 .addHeader("apikey", apiKey)
                 .addHeader("Content-Type", "application/json")
                 .post(payload.toRequestBody(mediaType))

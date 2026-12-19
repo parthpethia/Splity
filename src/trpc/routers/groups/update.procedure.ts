@@ -1,4 +1,5 @@
 import { updateGroup } from '@/lib/api'
+import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { groupFormSchema } from '@/lib/schemas'
 import { protectedProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
@@ -14,10 +15,12 @@ export const updateGroupProcedure = protectedProcedure
   )
   .mutation(async ({ ctx, input: { groupId, groupFormValues, participantId } }) => {
     try {
+      const baseUrl = await resolveRequestBaseUrl()
       await updateGroup(groupId, groupFormValues, participantId, {
         userId: ctx.user.id,
         email: ctx.user.email,
         fullName: ctx.user.fullName,
+        baseUrl,
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not update group.'

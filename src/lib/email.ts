@@ -1,6 +1,6 @@
 import { effectiveBaseUrl, env } from './env'
 
-const DEFAULT_FROM_EMAIL = 'Splitsy <onboarding@resend.dev>'
+const DEFAULT_FROM_EMAIL = 'Splitsy <noreply@splity.pethiya.com>'
 
 export type InviteEmailResult = {
   sent: boolean
@@ -18,6 +18,7 @@ export type SendFriendInviteParams = {
   inviterName: string
   inviterEmail?: string | null
   nextPath?: string
+  baseUrl?: string
 }
 
 export type SendGroupInviteParams = {
@@ -27,6 +28,7 @@ export type SendGroupInviteParams = {
   groupId: string
   inviterName: string
   inviterEmail?: string | null
+  baseUrl?: string
 }
 
 function escapeHtml(value: string): string {
@@ -41,8 +43,9 @@ function escapeHtml(value: string): string {
 export function buildFriendInviteUrl(
   email: string,
   nextPath = '/friends',
+  baseUrlOverride?: string,
 ): string {
-  const baseUrl = effectiveBaseUrl.replace(/\/+$/, '')
+  const baseUrl = (baseUrlOverride || effectiveBaseUrl).replace(/\/+$/, '')
   const params = new URLSearchParams({
     email,
     next: nextPath,
@@ -106,8 +109,9 @@ export async function sendFriendInviteEmail({
   inviterName,
   inviterEmail,
   nextPath = '/friends',
+  baseUrl,
 }: SendFriendInviteParams): Promise<InviteEmailResult> {
-  const signupUrl = buildFriendInviteUrl(to, nextPath)
+  const signupUrl = buildFriendInviteUrl(to, nextPath, baseUrl)
   const safeFriendName = escapeHtml(friendName)
   const safeInviterName = escapeHtml(inviterName)
   const safeSignupUrl = escapeHtml(signupUrl)
@@ -165,8 +169,9 @@ export async function sendGroupInviteEmail({
   groupId,
   inviterName,
   inviterEmail,
+  baseUrl,
 }: SendGroupInviteParams): Promise<GroupInviteEmailResult> {
-  const signupUrl = buildFriendInviteUrl(to, `/groups/${groupId}`)
+  const signupUrl = buildFriendInviteUrl(to, `/groups/${groupId}`, baseUrl)
   const safeName = escapeHtml(participantName)
   const safeGroup = escapeHtml(groupName)
   const safeInviter = escapeHtml(inviterName)

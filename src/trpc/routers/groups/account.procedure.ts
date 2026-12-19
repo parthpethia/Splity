@@ -8,6 +8,7 @@ import {
   updateGroupSimplifyDebts,
 } from '@/lib/api'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
+import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { protectedProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -107,12 +108,14 @@ export const inviteGroupParticipantProcedure = protectedProcedure
     const inviterName =
       ctx.user.fullName || ctx.user.email?.split('@')[0] || 'Someone'
     try {
+      const baseUrl = await resolveRequestBaseUrl()
       const inviteResult = await sendGroupParticipantInvite(
         input.groupId,
         ctx.user.id,
         inviterName,
         ctx.user.email,
         input.participantId,
+        baseUrl,
       )
       return { inviteResult }
     } catch (err) {

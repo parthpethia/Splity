@@ -16,6 +16,7 @@ import {
 } from '@/lib/balances'
 import { getGroupAdminUserId, isGroupAdmin } from '@/lib/group-admin'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { groupFormSchema } from '@/lib/schemas'
 import {
   getSpendingByCategory,
@@ -144,10 +145,12 @@ export async function PATCH(
     }
 
     if (parsed.groupFormValues) {
+      const baseUrl = await resolveRequestBaseUrl(request)
       await updateGroup(groupId, parsed.groupFormValues, parsed.participantId, {
         userId: auth.user.id,
         email: auth.user.email,
         fullName: auth.user.fullName,
+        baseUrl,
       })
     }
 

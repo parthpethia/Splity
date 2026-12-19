@@ -6,6 +6,7 @@ import {
   sendFriendInvite,
 } from '@/lib/api'
 import { sendFriendInviteEmail } from '@/lib/email'
+import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { friendFormSchema } from '@/lib/schemas'
 import { createTRPCRouter, protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -28,11 +29,13 @@ export const friendsRouter = createTRPCRouter({
       )
       let inviteResult = null
       if (friend.email && !friend.friendUserId) {
+        const baseUrl = await resolveRequestBaseUrl()
         inviteResult = await sendFriendInviteEmail({
           to: friend.email,
           friendName: friend.name,
           inviterName: userFullName,
           inviterEmail: ctx.user.email,
+          baseUrl,
         })
       }
       return { friend, inviteResult }
@@ -42,11 +45,13 @@ export const friendsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const userFullName =
         ctx.user.fullName || ctx.user.email?.split('@')[0] || 'You'
+      const baseUrl = await resolveRequestBaseUrl()
       const inviteResult = await sendFriendInvite(
         ctx.user.id,
         userFullName,
         ctx.user.email,
         input.friendId,
+        baseUrl,
       )
       return { inviteResult }
     }),

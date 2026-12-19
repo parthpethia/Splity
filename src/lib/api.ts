@@ -16,33 +16,114 @@ import { ExpenseFormValues, FriendFormValues, GroupFormValues } from '@/lib/sche
 // Re-exported for backwards compatibility with existing server-side importers.
 export { randomId }
 
+async function resolveParticipantIdentity(params: {
+  name: string
+  email?: string | null
+  userId?: string | null
+  isOwner: boolean
+  owner?: { userId: string; email?: string | null }
+  ownerFriendsByName: Map<
+    string,
+    { email: string | null; friendUserId: string | null }
+  >
+  existing?: { email: string | null; userId: string | null }
+}) {
+  const ownerEmail = params.owner?.email?.trim().toLowerCase() || null
+  let cleanEmail =
+    params.email !== undefined
+      ? params.email?.trim().toLowerCase() || null
+      : params.existing?.email?.trim().toLowerCase() ?? null
+
+  // Guard against browser autofill / form row-0 copy leaving the creator's
+  // own email on another member's row.
+  if (!params.isOwner && ownerEmail && cleanEmail === ownerEmail) {
+    cleanEmail = null
+  }
+  if (params.isOwner && !cleanEmail && ownerEmail) {
+    cleanEmail = ownerEmail
+  }
+
+  let resolvedUserId =
+    params.userId ||
+    (params.isOwner ? params.owner?.userId ?? null : null) ||
+    (params.existing &&
+    (!cleanEmail || params.existing.email?.toLowerCase() === cleanEmail)
+      ? params.existing.userId
+      : null)
+
+  if (!params.isOwner && !cleanEmail && !resolvedUserId) {
+    const matchedFriend = params.ownerFriendsByName.get(
+      params.name.trim().toLowerCase(),
+    )
+    if (matchedFriend) {
+      cleanEmail = matchedFriend.email?.trim().toLowerCase() || null
+      resolvedUserId = matchedFriend.friendUserId
+    }
+  }
+
+  if (!resolvedUserId && cleanEmail) {
+    const matched = await lookupProfileByEmail(cleanEmail)
+    if (matched) {
+      resolvedUserId = matched.id
+    }
+  }
+
+  return { cleanEmail, resolvedUserId }
+}
+
+async function getOwnerFriendsByName(userId?: string) {
+  if (!userId) {
+    return new Map<
+      string,
+      { email: string | null; friendUserId: string | null }
+    >()
+  }
+  const rows = await prisma.friend.findMany({
+    where: { userId },
+    select: { name: true, email: true, friendUserId: true },
+  })
+  const map = new Map<
+    string,
+    { email: string | null; friendUserId: string | null }
+  >()
+  for (const row of rows) {
+    map.set(row.name.trim().toLowerCase(), {
+      email: row.email,
+      friendUserId: row.friendUserId,
+    })
+  }
+  return map
+}
+
 export async function createGroup(
   groupFormValues: GroupFormValues,
-  owner?: { userId: string; email?: string | null; fullName?: string | null },
+  owner?: {
+    userId: string
+    email?: string | null
+    fullName?: string | null
+    baseUrl?: string
+  },
 ) {
   const groupId = randomId()
   const hasExplicitOwner = Boolean(
     owner && groupFormValues.participants.some((x) => x.userId === owner.userId),
   )
+  const ownerFriendsByName = await getOwnerFriendsByName(owner?.userId)
 
   const participantsData = await Promise.all(
     groupFormValues.participants.map(async (p, index) => {
       const isOwner = Boolean(
-        owner && (p.userId === owner.userId || (!hasExplicitOwner && index === 0)),
+        owner &&
+          (p.userId === owner.userId || (!hasExplicitOwner && index === 0)),
       )
-      const cleanEmail =
-        p.email?.trim().toLowerCase() ||
-        (isOwner ? owner?.email?.trim().toLowerCase() ?? null : null)
-
-      let resolvedUserId =
-        p.userId || (isOwner ? owner?.userId ?? null : null)
-
-      if (!resolvedUserId && cleanEmail) {
-        const matched = await lookupProfileByEmail(cleanEmail)
-        if (matched) {
-          resolvedUserId = matched.id
-        }
-      }
+      const { cleanEmail, resolvedUserId } = await resolveParticipantIdentity({
+        name: p.name,
+        email: p.email,
+        userId: p.userId,
+        isOwner,
+        owner,
+        ownerFriendsByName,
+      })
 
       return {
         id: randomId(),
@@ -108,6 +189,7 @@ export async function createGroup(
           groupId: createdGroup.id,
           inviterName,
           inviterEmail: owner.email,
+          baseUrl: owner.baseUrl,
         }),
       ),
     )
@@ -499,7 +581,12 @@ export async function updateGroup(
   groupId: string,
   groupFormValues: GroupFormValues,
   participantId?: string,
-  actingUser?: { userId: string; email?: string | null; fullName?: string | null },
+  actingUser?: {
+    userId: string
+    email?: string | null
+    fullName?: string | null
+    baseUrl?: string
+  },
 ) {
   const existingGroup = await getGroup(groupId)
   if (!existingGroup) throw new Error('Invalid group ID')
@@ -527,31 +614,30 @@ export async function updateGroup(
   const existingById = new Map(
     existingGroup.participants.map((p) => [p.id, p]),
   )
+  const ownerFriendsByName = await getOwnerFriendsByName(actingUser?.userId)
 
   const resolvedParticipants = await Promise.all(
     groupFormValues.participants.map(async (participant) => {
       const existing = participant.id
         ? existingById.get(participant.id)
         : undefined
-      const cleanEmail =
-        participant.email !== undefined
-          ? participant.email?.trim().toLowerCase() || null
-          : existing?.email ?? null
+      const isOwner = Boolean(
+        actingUser &&
+          (participant.userId === actingUser.userId ||
+            existing?.userId === actingUser.userId),
+      )
 
-      // Preserve an existing claimed userId when editing a member name unless
-      // email changed to a different address.
-      let resolvedUserId =
-        participant.userId ||
-        (existing && (!cleanEmail || existing.email === cleanEmail)
-          ? existing.userId
-          : null)
-
-      if (!resolvedUserId && cleanEmail) {
-        const matched = await lookupProfileByEmail(cleanEmail)
-        if (matched) {
-          resolvedUserId = matched.id
-        }
-      }
+      const { cleanEmail, resolvedUserId } = await resolveParticipantIdentity({
+        name: participant.name,
+        email: participant.email,
+        userId: participant.userId,
+        isOwner,
+        owner: actingUser,
+        ownerFriendsByName,
+        existing: existing
+          ? { email: existing.email, userId: existing.userId }
+          : undefined,
+      })
 
       const emailWasAddedOrChanged =
         Boolean(cleanEmail) &&
@@ -634,6 +720,7 @@ export async function updateGroup(
           groupId: updated.id,
           inviterName,
           inviterEmail: actingUser.email,
+          baseUrl: actingUser.baseUrl,
         }),
       ),
     )
@@ -1155,6 +1242,7 @@ export async function sendGroupParticipantInvite(
   inviterName: string,
   inviterEmail: string | null,
   participantId: string,
+  baseUrl?: string,
 ) {
   const group = await getGroup(groupId)
   if (!group) {
@@ -1210,6 +1298,7 @@ export async function sendGroupParticipantInvite(
     groupId: group.id,
     inviterName,
     inviterEmail,
+    baseUrl,
   })
 }
 
@@ -1401,13 +1490,94 @@ async function lookupProfileByEmail(email: string): Promise<{
   }
 }
 
+async function lookupProfileById(userId: string): Promise<{
+  id: string
+  email: string | null
+  full_name: string | null
+} | null> {
+  try {
+    const rows = await prisma.$queryRaw<
+      { id: string; email: string | null; full_name: string | null }[]
+    >`
+      SELECT id::text, email, full_name FROM public.profiles WHERE id::text = ${userId} LIMIT 1
+    `
+    return rows[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Ensures `targetUserId` has a reciprocal Friend record pointing back to
+ * `sourceUserId` sharing the same `directGroupId`, so both friends see each
+ * other and their 1-on-1 / shared balances symmetrically.
+ */
+async function ensureReciprocalFriend(params: {
+  sourceUserId: string
+  targetUserId: string
+  directGroupId: string | null
+  sourceFallbackName?: string | null
+  sourceFallbackEmail?: string | null
+}) {
+  if (params.sourceUserId === params.targetUserId) return
+
+  const sourceProfile = await lookupProfileById(params.sourceUserId)
+  const sourceEmail =
+    sourceProfile?.email?.trim().toLowerCase() ??
+    params.sourceFallbackEmail?.trim().toLowerCase() ??
+    null
+  const sourceName =
+    sourceProfile?.full_name?.trim() ||
+    params.sourceFallbackName?.trim() ||
+    sourceEmail?.split('@')[0] ||
+    'Friend'
+
+  const existing = await prisma.friend.findFirst({
+    where: {
+      userId: params.targetUserId,
+      OR: [
+        { friendUserId: params.sourceUserId },
+        ...(sourceEmail
+          ? [{ email: { equals: sourceEmail, mode: 'insensitive' as const } }]
+          : []),
+      ],
+    },
+  })
+
+  if (existing) {
+    if (!existing.friendUserId || (!existing.directGroupId && params.directGroupId)) {
+      await prisma.friend.update({
+        where: { id: existing.id },
+        data: {
+          friendUserId: params.sourceUserId,
+          ...(!existing.directGroupId && params.directGroupId
+            ? { directGroupId: params.directGroupId }
+            : {}),
+        },
+      })
+    }
+    return
+  }
+
+  await prisma.friend.create({
+    data: {
+      id: randomId(),
+      userId: params.targetUserId,
+      friendUserId: params.sourceUserId,
+      name: sourceName,
+      email: sourceEmail,
+      directGroupId: params.directGroupId,
+    },
+  })
+}
+
 export async function addFriend(
   userId: string,
   userFullName: string,
   userEmail: string | null,
   input: FriendFormValues,
 ) {
-  const cleanEmail = input.email?.trim() || null
+  const cleanEmail = input.email?.trim().toLowerCase() || null
   const matchedProfile = cleanEmail
     ? await lookupProfileByEmail(cleanEmail)
     : null
@@ -1423,44 +1593,67 @@ export async function addFriend(
       ],
     },
   })
-  if (existing) return existing
+  if (existing) {
+    if (friendUserId) {
+      await ensureReciprocalFriend({
+        sourceUserId: userId,
+        targetUserId: friendUserId,
+        directGroupId: existing.directGroupId,
+        sourceFallbackName: userFullName,
+        sourceFallbackEmail: userEmail,
+      }).catch(() => {})
+    }
+    return existing
+  }
 
-  const directGroupId = randomId()
-  const myParticipantId = randomId()
-  const friendParticipantId = randomId()
+  // Reuse an existing directGroupId if the other user already added us first.
+  let directGroupId: string | null = null
+  if (friendUserId) {
+    const reverseExisting = await prisma.friend.findFirst({
+      where: { userId: friendUserId, friendUserId: userId },
+      select: { directGroupId: true },
+    })
+    directGroupId = reverseExisting?.directGroupId ?? null
+  }
 
-  await prisma.group.create({
-    data: {
-      id: directGroupId,
-      name: `${userFullName} & ${input.name}`,
-      currency: '₹',
-      currencyCode: 'INR',
-      groupType: 'friends',
-      isDirect: true,
-      simplifyDebts: true,
-      createdByUserId: userId,
-      participants: {
-        createMany: {
-          data: [
-            {
-              id: myParticipantId,
-              name: userFullName,
-              userId,
-              email: userEmail,
-            },
-            {
-              id: friendParticipantId,
-              name: input.name,
-              userId: friendUserId,
-              email: cleanEmail,
-            },
-          ],
+  if (!directGroupId) {
+    directGroupId = randomId()
+    const myParticipantId = randomId()
+    const friendParticipantId = randomId()
+
+    await prisma.group.create({
+      data: {
+        id: directGroupId,
+        name: `${userFullName} & ${input.name}`,
+        currency: '₹',
+        currencyCode: 'INR',
+        groupType: 'friends',
+        isDirect: true,
+        simplifyDebts: true,
+        createdByUserId: userId,
+        participants: {
+          createMany: {
+            data: [
+              {
+                id: myParticipantId,
+                name: userFullName,
+                userId,
+                email: userEmail?.trim().toLowerCase() ?? null,
+              },
+              {
+                id: friendParticipantId,
+                name: input.name,
+                userId: friendUserId,
+                email: cleanEmail,
+              },
+            ],
+          },
         },
       },
-    },
-  })
+    })
+  }
 
-  return prisma.friend.create({
+  const created = await prisma.friend.create({
     data: {
       id: randomId(),
       userId,
@@ -1470,6 +1663,18 @@ export async function addFriend(
       directGroupId,
     },
   })
+
+  if (friendUserId) {
+    await ensureReciprocalFriend({
+      sourceUserId: userId,
+      targetUserId: friendUserId,
+      directGroupId,
+      sourceFallbackName: userFullName,
+      sourceFallbackEmail: userEmail,
+    }).catch(() => {})
+  }
+
+  return created
 }
 
 function findMatchingFriendParticipant<
@@ -1510,6 +1715,24 @@ function getBilateralFromPairwise(
 }
 
 export async function listFriends(userId: string) {
+  // Ensure any incoming friend links pointing to `userId` have reciprocal
+  // rows so both friends see each other symmetrically.
+  const incomingLinks = await prisma.friend.findMany({
+    where: { friendUserId: userId },
+    select: { userId: true, directGroupId: true },
+  })
+  if (incomingLinks.length > 0) {
+    await Promise.allSettled(
+      incomingLinks.map((inc) =>
+        ensureReciprocalFriend({
+          sourceUserId: inc.userId,
+          targetUserId: userId,
+          directGroupId: inc.directGroupId,
+        }),
+      ),
+    )
+  }
+
   const [friends, sharedGroups] = await Promise.all([
     prisma.friend.findMany({
       where: { userId },
@@ -1777,6 +2000,7 @@ export async function sendFriendInvite(
   inviterName: string,
   inviterEmail: string | null,
   friendId: string,
+  baseUrl?: string,
 ) {
   const friend = await prisma.friend.findFirst({
     where: { id: friendId, userId },
@@ -1812,6 +2036,7 @@ export async function sendFriendInvite(
     friendName: friend.name,
     inviterName,
     inviterEmail,
+    baseUrl,
   })
 }
 
@@ -1827,7 +2052,7 @@ export async function linkUserInvitesByEmail(userId: string, email: string) {
       userId: { not: userId },
       email: { equals: cleanEmail, mode: 'insensitive' },
     },
-    select: { id: true, directGroupId: true },
+    select: { id: true, userId: true, directGroupId: true },
   })
 
   if (matchedFriends.length > 0) {
@@ -1838,6 +2063,20 @@ export async function linkUserInvitesByEmail(userId: string, email: string) {
       data: { friendUserId: userId },
     })
   }
+
+  const allIncomingFriends = await prisma.friend.findMany({
+    where: { friendUserId: userId, userId: { not: userId } },
+    select: { userId: true, directGroupId: true },
+  })
+  await Promise.allSettled(
+    allIncomingFriends.map((f) =>
+      ensureReciprocalFriend({
+        sourceUserId: f.userId,
+        targetUserId: userId,
+        directGroupId: f.directGroupId,
+      }),
+    ),
+  )
 
   const unlinkedParticipants = await prisma.participant.findMany({
     where: {

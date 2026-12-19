@@ -46,7 +46,7 @@ describe('email service', () => {
     expect(result).toEqual({ sent: true, id: 'email_123' })
     expect(mockSend).toHaveBeenCalledWith(
       expect.objectContaining({
-        from: 'Splitsy <onboarding@resend.dev>',
+        from: 'Splitsy <noreply@splity.pethiya.com>',
         to: ['priya@example.com'],
         replyTo: 'atul@example.com',
         subject: 'Atul invited you to split expenses on Splitsy',

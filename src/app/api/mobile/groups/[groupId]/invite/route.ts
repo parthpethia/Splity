@@ -1,5 +1,6 @@
 import { sendGroupParticipantInvite } from '@/lib/api'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
@@ -20,12 +21,14 @@ export async function POST(
     const parsed = inviteBodySchema.parse(body)
     const inviterName =
       auth.user.fullName || auth.user.email?.split('@')[0] || 'Someone'
+    const baseUrl = await resolveRequestBaseUrl(request)
     const inviteResult = await sendGroupParticipantInvite(
       groupId,
       auth.user.id,
       inviterName,
       auth.user.email,
       parsed.participantId,
+      baseUrl,
     )
     return NextResponse.json({ inviteResult })
   } catch (err) {

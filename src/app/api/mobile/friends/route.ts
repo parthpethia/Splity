@@ -1,6 +1,7 @@
 import { addFriend, listFriends } from '@/lib/api'
 import { sendFriendInviteEmail } from '@/lib/email'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { friendFormSchema } from '@/lib/schemas'
 import { NextResponse } from 'next/server'
 
@@ -33,11 +34,13 @@ export async function POST(request: Request) {
     )
     let inviteResult = null
     if (friend.email && !friend.friendUserId) {
+      const baseUrl = await resolveRequestBaseUrl(request)
       inviteResult = await sendFriendInviteEmail({
         to: friend.email,
         friendName: friend.name,
         inviterName: userFullName,
         inviterEmail: auth.user.email,
+        baseUrl,
       })
     }
     return NextResponse.json({ friend, inviteResult }, { status: 201 })
