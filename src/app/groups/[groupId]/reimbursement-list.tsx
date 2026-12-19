@@ -16,6 +16,8 @@ type Props = {
   currency: Currency
   groupId: string
   groupName?: string
+  isAdmin?: boolean
+  currentUserId?: string | null
 }
 
 export function ReimbursementList({
@@ -24,6 +26,8 @@ export function ReimbursementList({
   currency,
   groupId,
   groupName = 'group',
+  isAdmin = false,
+  currentUserId = null,
 }: Props) {
   const locale = useLocale()
   const t = useTranslations('Balances.Reimbursements')
@@ -34,6 +38,13 @@ export function ReimbursementList({
   }
 
   const getParticipant = (id: string) => participants.find((p) => p.id === id)
+  const canManageReimbursement = (r: Reimbursement) => {
+    if (isAdmin) return true
+    if (!currentUserId) return false
+    return participants.some(
+      (p) => p.userId === currentUserId && (p.id === r.from || p.id === r.to),
+    )
+  }
 
   const handleRemind = async (reimbursement: Reimbursement) => {
     const fromName = getParticipant(reimbursement.from)?.name ?? 'Friend'
@@ -85,13 +96,19 @@ export function ReimbursementList({
               })}
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="link" asChild className="h-auto p-0">
-                <Link
-                  href={`/groups/${groupId}/expenses/create?reimbursement=yes&from=${reimbursement.from}&to=${reimbursement.to}&amount=${reimbursement.amount}`}
-                >
-                  {t('markAsPaid')}
-                </Link>
-              </Button>
+              {canManageReimbursement(reimbursement) ? (
+                <Button variant="link" asChild className="h-auto p-0">
+                  <Link
+                    href={`/groups/${groupId}/expenses/create?reimbursement=yes&from=${reimbursement.from}&to=${reimbursement.to}&amount=${reimbursement.amount}`}
+                  >
+                    {t('markAsPaid')}
+                  </Link>
+                </Button>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  Member / admin only
+                </span>
+              )}
               <Button
                 type="button"
                 variant="ghost"

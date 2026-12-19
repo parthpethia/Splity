@@ -7,7 +7,7 @@ import {
 } from '@/generated/prisma/client'
 import { getBalances, getPairwiseReimbursements } from '@/lib/balances'
 import { sendFriendInviteEmail, sendGroupInviteEmail } from '@/lib/email'
-import { isGroupAdmin } from '@/lib/group-admin'
+import { canManageSettlement, isGroupAdmin } from '@/lib/group-admin'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -198,6 +198,19 @@ export async function createGroup(
   return createdGroup
 }
 
+async function assertSettlementPermission(
+  group: Awaited<ReturnType<typeof getGroup>>,
+  actingUserId: string,
+  involvedParticipantIds: string[],
+  action: 'record' | 'update' | 'delete',
+) {
+  if (!canManageSettlement(group, actingUserId, involvedParticipantIds)) {
+    throw new Error(
+      `Only the involved member or the group admin can ${action} this settlement.`,
+    )
+  }
+}
+
 export async function createExpense(
   expenseFormValues: ExpenseFormValues,
   groupId: string,
@@ -206,17 +219,23 @@ export async function createExpense(
   // one the saved expense gets (the id seeds who takes the leftover minor
   // unit, see `getExpenseShares`).
   expenseId: string = randomId(),
+  actingUserId?: string,
 ): Promise<Expense> {
   const group = await getGroup(groupId)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
 
-  for (const participant of [
+  const involvedIds = [
     expenseFormValues.paidBy,
     ...expenseFormValues.paidFor.map((p) => p.participant),
     ...(expenseFormValues.payers?.map((p) => p.participant) ?? []),
-  ]) {
+  ]
+  for (const participant of involvedIds) {
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
+  }
+
+  if (actingUserId !== undefined && expenseFormValues.isReimbursement) {
+    await assertSettlementPermission(group, actingUserId, involvedIds, 'record')
   }
 
   await logActivity(groupId, ActivityType.CREATE_EXPENSE, {
@@ -297,10 +316,25 @@ export async function deleteExpense(
   groupId: string,
   expenseId: string,
   participantId?: string,
+  actingUserId?: string,
 ) {
   const existingExpense = await getExpense(groupId, expenseId)
   if (!existingExpense) {
     throw new Error('Expense not found.')
+  }
+  if (actingUserId !== undefined && existingExpense.isReimbursement) {
+    const group = await getGroup(groupId)
+    const existingInvolved = [
+      existingExpense.paidById,
+      ...existingExpense.payers.map((p) => p.participantId),
+      ...existingExpense.paidFor.map((p) => p.participantId),
+    ]
+    await assertSettlementPermission(
+      group,
+      actingUserId,
+      existingInvolved,
+      'delete',
+    )
   }
   await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
     participantId,
@@ -422,6 +456,7 @@ export async function updateExpense(
   expenseId: string,
   expenseFormValues: ExpenseFormValues,
   participantId?: string,
+  actingUserId?: string,
 ) {
   const group = await getGroup(groupId)
   if (!group) throw new Error(`Invalid group ID: ${groupId}`)
@@ -429,13 +464,36 @@ export async function updateExpense(
   const existingExpense = await getExpense(groupId, expenseId)
   if (!existingExpense) throw new Error(`Invalid expense ID: ${expenseId}`)
 
-  for (const participant of [
+  const newInvolved = [
     expenseFormValues.paidBy,
     ...expenseFormValues.paidFor.map((p) => p.participant),
     ...(expenseFormValues.payers?.map((p) => p.participant) ?? []),
-  ]) {
+  ]
+  for (const participant of newInvolved) {
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
+  }
+
+  if (
+    actingUserId !== undefined &&
+    (existingExpense.isReimbursement || expenseFormValues.isReimbursement)
+  ) {
+    if (existingExpense.isReimbursement) {
+      const existingInvolved = [
+        existingExpense.paidById,
+        ...(existingExpense.payers?.map((p) => p.participantId) ?? []),
+        ...existingExpense.paidFor.map((p) => p.participantId),
+      ]
+      await assertSettlementPermission(
+        group,
+        actingUserId,
+        existingInvolved,
+        'update',
+      )
+    }
+    if (expenseFormValues.isReimbursement) {
+      await assertSettlementPermission(group, actingUserId, newInvolved, 'update')
+    }
   }
 
   await logActivity(groupId, ActivityType.UPDATE_EXPENSE, {

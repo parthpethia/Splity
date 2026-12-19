@@ -1,4 +1,8 @@
-import { getGroupAdminUserId, isGroupAdmin } from './group-admin'
+import {
+  canManageSettlement,
+  getGroupAdminUserId,
+  isGroupAdmin,
+} from './group-admin'
 
 describe('group admin helpers', () => {
   it('uses createdByUserId when present', () => {
@@ -35,5 +39,34 @@ describe('group admin helpers', () => {
     expect(isGroupAdmin(directGroup, 'user-1')).toBe(true)
     expect(isGroupAdmin(directGroup, 'user-2')).toBe(true)
     expect(isGroupAdmin(directGroup, 'stranger')).toBe(false)
+  })
+
+  it('allows only involved members or the group admin to manage a settlement', () => {
+    const group = {
+      createdByUserId: 'user-admin',
+      participants: [
+        { id: 'p-admin', userId: 'user-admin' },
+        { id: 'p-alice', userId: 'user-alice' },
+        { id: 'p-bob', userId: 'user-bob' },
+        { id: 'p-charlie', userId: 'user-charlie' },
+      ],
+    }
+
+    // Involved payer or payee may record/clear
+    expect(canManageSettlement(group, 'user-alice', ['p-alice', 'p-bob'])).toBe(
+      true,
+    )
+    expect(canManageSettlement(group, 'user-bob', ['p-alice', 'p-bob'])).toBe(
+      true,
+    )
+    // Group admin may record/clear for any members
+    expect(canManageSettlement(group, 'user-admin', ['p-alice', 'p-bob'])).toBe(
+      true,
+    )
+    // Uninvolved third member or unlinked user is blocked
+    expect(
+      canManageSettlement(group, 'user-charlie', ['p-alice', 'p-bob']),
+    ).toBe(false)
+    expect(canManageSettlement(group, null, ['p-alice', 'p-bob'])).toBe(false)
   })
 })

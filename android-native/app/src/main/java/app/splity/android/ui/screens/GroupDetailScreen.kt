@@ -299,8 +299,12 @@ fun GroupDetailScreen(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        if (data.reimbursements.isNotEmpty()) {
-                                            settleTarget = data.reimbursements.first()
+                                        val mine = data.reimbursements.firstOrNull {
+                                            myParticipantId != null &&
+                                                (it.from == myParticipantId || it.to == myParticipantId)
+                                        } ?: if (data.isAdmin) data.reimbursements.firstOrNull() else null
+                                        if (mine != null) {
+                                            settleTarget = mine
                                         } else {
                                             showCustomSettle = true
                                         }
@@ -393,12 +397,14 @@ fun GroupDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text("Suggested settlements", style = MaterialTheme.typography.titleMedium)
-                                OutlinedButton(
-                                    onClick = { showCustomSettle = true },
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text("Custom")
+                                if (data.isAdmin || myParticipantId != null) {
+                                    OutlinedButton(
+                                        onClick = { showCustomSettle = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text("Custom")
+                                    }
                                 }
                             }
                         }
@@ -417,6 +423,7 @@ fun GroupDetailScreen(
                                 val toName = nameById[r.to] ?: "Member"
                                 val formatted = formatMoney(r.amount, group.currency, group.currencyCode)
                                 val isCurrencyInr = group.currencyCode.equals("INR", ignoreCase = true) || group.currency == "₹"
+                                val canSettleThis = data.isAdmin || (myParticipantId != null && (r.from == myParticipantId || r.to == myParticipantId))
 
                                 SplityCard {
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -445,7 +452,7 @@ fun GroupDetailScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            if (isCurrencyInr) {
+                                            if (isCurrencyInr && canSettleThis) {
                                                 Button(
                                                     onClick = { settleTarget = r },
                                                     modifier = Modifier.weight(1f),
@@ -476,17 +483,27 @@ fun GroupDetailScreen(
                                                 Spacer(modifier = Modifier.size(4.dp))
                                                 Text("Remind")
                                             }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    onRecordSettlement(r.from, r.to, r.amount, null)
-                                                },
-                                                shape = RoundedCornerShape(12.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.size(4.dp))
-                                                Text("Mark paid")
+                                            if (canSettleThis) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        onRecordSettlement(r.from, r.to, r.amount, null)
+                                                    },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.size(4.dp))
+                                                    Text("Mark paid")
+                                                }
                                             }
+                                        }
+
+                                        if (!canSettleThis) {
+                                            Text(
+                                                text = "Only $fromName, $toName, or the group admin can mark this settled.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
                                     }
                                 }
@@ -963,12 +980,21 @@ fun GroupDetailScreen(
                     shape = RoundedCornerShape(14.dp),
                 )
                 val minor = majorStringToMinor(amountStr, group.currencyCode) ?: 0L
+                val isInvolvedOrAdmin = data.isAdmin ||
+                    (data.myParticipantId != null && (fromId == data.myParticipantId || toId == data.myParticipantId))
+                if (!isInvolvedOrAdmin) {
+                    Text(
+                        text = "You can only record payments where you are the payer or recipient. Group admin can record for any member.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Button(
                     onClick = {
                         onRecordSettlement(fromId, toId, minor, note)
                         showCustomSettle = false
                     },
-                    enabled = fromId != toId && minor > 0L,
+                    enabled = fromId != toId && minor > 0L && isInvolvedOrAdmin,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),

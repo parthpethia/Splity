@@ -161,6 +161,8 @@ export function FriendDetailClient({ friendId }: { friendId: string }) {
               reimbursements={balancesData?.reimbursements ?? []}
               currency={currency}
               activeParticipantId={myParticipant?.id}
+              isAdmin={true}
+              currentUserId={myParticipant?.userId}
               triggerVariant="outline"
             />
             <Button asChild size="sm">

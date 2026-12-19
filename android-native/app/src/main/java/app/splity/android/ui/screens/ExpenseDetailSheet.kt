@@ -52,6 +52,8 @@ fun ExpenseDetailBottomSheet(
     currencyCode: String?,
     participants: List<ParticipantDto>,
     currentUserId: String?,
+    isGroupAdmin: Boolean = false,
+    myParticipantId: String? = null,
     onDismiss: () -> Unit,
     onEdit: (ExpenseDetailDto) -> Unit,
     onDelete: (String) -> Unit,
@@ -107,30 +109,45 @@ fun ExpenseDetailBottomSheet(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { onEdit(expense) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Edit")
-                }
-                OutlinedButton(
-                    onClick = { onDelete(expense.id) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.error,
+            val canModifySettlement = !expense.isReimbursement || isGroupAdmin || (
+                myParticipantId != null && (
+                    expense.paidById == myParticipantId ||
+                        expense.paidFor.any { it.participantId == myParticipantId } ||
+                        expense.payers.any { it.participantId == myParticipantId }
                     )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                )
+            if (canModifySettlement) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { onEdit(expense) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Edit")
+                    }
+                    OutlinedButton(
+                        onClick = { onDelete(expense.id) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
                 }
+            } else {
+                Text(
+                    text = "Only the involved members or the group admin can edit or delete this settlement.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             HorizontalDivider()

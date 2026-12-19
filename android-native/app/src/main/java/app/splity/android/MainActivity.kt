@@ -364,6 +364,8 @@ private fun SplityRoot(mainVm: MainViewModel) {
                         currencyCode = detailGroup?.currencyCode,
                         participants = detailGroup?.participants ?: emptyList(),
                         currentUserId = session?.user?.id,
+                        isGroupAdmin = groupState.data?.isAdmin == true,
+                        myParticipantId = groupState.data?.myParticipantId,
                         onDismiss = {
                             showExpenseDetailSheet = false
                             groupVm.clearSelectedExpense()

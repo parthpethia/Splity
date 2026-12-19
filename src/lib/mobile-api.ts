@@ -53,6 +53,7 @@ export function mobileErrorResponse(err: unknown, context = 'Mobile API') {
   const lower = message.toLowerCase()
   const status =
     lower.includes('only the group admin') ||
+    lower.includes('only the involved member') ||
     lower.includes('not authorized') ||
     lower.includes('forbidden')
       ? 403

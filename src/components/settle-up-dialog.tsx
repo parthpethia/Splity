@@ -33,6 +33,20 @@ function getTodayUtcDate() {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
 }
 
+function canUserSettleBetween(
+  participants: Participant[],
+  currentUserId: string | null | undefined,
+  isAdmin: boolean,
+  from: string,
+  to: string,
+): boolean {
+  if (isAdmin) return true
+  if (!currentUserId) return false
+  return participants.some(
+    (p) => p.userId === currentUserId && (p.id === from || p.id === to),
+  )
+}
+
 export function SettleUpDialog({
   groupId,
   groupName,
@@ -40,6 +54,8 @@ export function SettleUpDialog({
   reimbursements,
   currency,
   activeParticipantId,
+  isAdmin = false,
+  currentUserId = null,
   triggerLabel = 'Settle up',
   triggerVariant = 'default',
   triggerSize = 'sm',
@@ -50,21 +66,43 @@ export function SettleUpDialog({
   reimbursements: Reimbursement[]
   currency: Currency
   activeParticipantId?: string | null
+  isAdmin?: boolean
+  currentUserId?: string | null
   triggerLabel?: string
   triggerVariant?: 'default' | 'outline' | 'secondary'
   triggerSize?: 'sm' | 'default'
 }) {
+  const canSettleBetween = (from: string, to: string) =>
+    canUserSettleBetween(participants, currentUserId, isAdmin, from, to)
+
+  const defaultReimbursement =
+    reimbursements.find((r) =>
+      canUserSettleBetween(participants, currentUserId, isAdmin, r.from, r.to),
+    ) ?? reimbursements[0]
+
+  const firstMyParticipant = currentUserId
+    ? participants.find((p) => p.userId === currentUserId)
+    : undefined
+
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'suggested' | 'custom'>('suggested')
   const [fromId, setFromId] = useState(
-    reimbursements[0]?.from ?? participants[0]?.id ?? '',
+    defaultReimbursement?.from ??
+      firstMyParticipant?.id ??
+      participants[0]?.id ??
+      '',
   )
   const [toId, setToId] = useState(
-    reimbursements[0]?.to ?? participants[1]?.id ?? participants[0]?.id ?? '',
+    defaultReimbursement?.to ??
+      participants.find(
+        (p) => p.id !== (firstMyParticipant?.id ?? participants[0]?.id),
+      )?.id ??
+      participants[0]?.id ??
+      '',
   )
   const [amountStr, setAmountStr] = useState(
-    reimbursements[0]
-      ? formatAmountAsDecimal(reimbursements[0].amount, currency)
+    defaultReimbursement
+      ? formatAmountAsDecimal(defaultReimbursement.amount, currency)
       : '',
   )
   const [paymentNote, setPaymentNote] = useState('')
@@ -251,27 +289,33 @@ export function SettleUpDialog({
                       <Bell className="h-3.5 w-3.5 mr-1" />
                       Remind
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={createExpense.isPending}
-                      onClick={() =>
-                        recordPayment(
-                          r.from,
-                          r.to,
-                          r.amount,
-                          undefined,
-                          index,
-                        )
-                      }
-                    >
-                      {recordingIndex === index ? (
-                        <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5 mr-1" />
-                      )}
-                      Record
-                    </Button>
+                    {canSettleBetween(r.from, r.to) ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={createExpense.isPending}
+                        onClick={() =>
+                          recordPayment(
+                            r.from,
+                            r.to,
+                            r.amount,
+                            undefined,
+                            index,
+                          )
+                        }
+                      >
+                        {recordingIndex === index ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5 mr-1" />
+                        )}
+                        Record
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground px-1">
+                        Member / admin only
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -366,10 +410,21 @@ export function SettleUpDialog({
               />
             </div>
 
+            {!isAdmin && !canSettleBetween(fromId, toId) && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                You can only record payments where you are the payer or
+                recipient. Group admins can record for any member.
+              </p>
+            )}
+
             <Button
               type="submit"
               className="w-full"
-              disabled={createExpense.isPending}
+              disabled={
+                createExpense.isPending ||
+                fromId === toId ||
+                !canSettleBetween(fromId, toId)
+              }
             >
               {createExpense.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

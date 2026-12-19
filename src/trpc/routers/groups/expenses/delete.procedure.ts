@@ -10,7 +10,7 @@ export const deleteGroupExpenseProcedure = protectedProcedure
       participantId: z.string().optional(),
     }),
   )
-  .mutation(async ({ input: { expenseId, groupId, participantId } }) => {
-    await deleteExpense(groupId, expenseId, participantId)
+  .mutation(async ({ ctx, input: { expenseId, groupId, participantId } }) => {
+    await deleteExpense(groupId, expenseId, participantId, ctx.user.id)
     return {}
   })

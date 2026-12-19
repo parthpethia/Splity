@@ -54,6 +54,7 @@ export async function PATCH(
       expenseId,
       parsed.expenseFormValues,
       parsed.participantId,
+      auth.user.id,
     )
     return NextResponse.json({ expenseId: expense.id })
   } catch (err) {
@@ -75,7 +76,7 @@ export async function DELETE(
 
     const url = new URL(request.url)
     const participantId = url.searchParams.get('participantId') ?? undefined
-    await deleteExpense(groupId, expenseId, participantId)
+    await deleteExpense(groupId, expenseId, participantId, auth.user.id)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Expense DELETE')

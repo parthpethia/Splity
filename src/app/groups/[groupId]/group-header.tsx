@@ -6,6 +6,7 @@ import { GroupTypeBadge } from '@/components/group-type-badge'
 import { SettleUpDialog } from '@/components/settle-up-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { isGroupAdmin } from '@/lib/group-admin'
 import { useActiveUser } from '@/lib/hooks'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
@@ -16,6 +17,7 @@ import { useCurrentGroup } from './current-group-context'
 export const GroupHeader = () => {
   const { isLoading, groupId, group } = useCurrentGroup()
   const activeUserId = useActiveUser(groupId)
+  const { data: meData } = trpc.me.useQuery()
   const { data: balancesData } = trpc.groups.balances.list.useQuery(
     { groupId },
     { enabled: Boolean(group) },
@@ -46,6 +48,8 @@ export const GroupHeader = () => {
               reimbursements={balancesData?.reimbursements ?? []}
               currency={getCurrencyFromGroup(group)}
               activeParticipantId={activeUserId}
+              isAdmin={isGroupAdmin(group, meData?.user?.id)}
+              currentUserId={meData?.user?.id}
               triggerVariant="outline"
             />
             <Button

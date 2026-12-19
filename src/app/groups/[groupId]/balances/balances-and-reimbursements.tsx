@@ -77,6 +77,8 @@ export default function BalancesAndReimbursements() {
               reimbursements={balancesData.reimbursements}
               currency={getCurrencyFromGroup(group)}
               activeParticipantId={activeUserId}
+              isAdmin={isGroupAdmin(group, meData?.user?.id)}
+              currentUserId={meData?.user?.id}
             />
           )}
         </CardHeader>
@@ -126,6 +128,8 @@ export default function BalancesAndReimbursements() {
               currency={getCurrencyFromGroup(group)}
               groupId={groupId}
               groupName={group.name}
+              isAdmin={isGroupAdmin(group, meData?.user?.id)}
+              currentUserId={meData?.user?.id}
             />
           )}
         </CardContent>

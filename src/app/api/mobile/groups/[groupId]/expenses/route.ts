@@ -36,6 +36,7 @@ export async function POST(
       groupId,
       parsed.participantId,
       parsed.expenseId,
+      auth.user.id,
     )
     return NextResponse.json({ expenseId: expense.id }, { status: 201 })
   } catch (err) {
