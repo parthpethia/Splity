@@ -12,6 +12,7 @@ import app.splity.android.data.model.CreateExpenseRequest
 import app.splity.android.data.model.CreateGroupRequest
 import app.splity.android.data.model.ExpenseDetailResponse
 import app.splity.android.data.model.ExpenseIdResponse
+import app.splity.android.data.model.FriendDetailResponse
 import app.splity.android.data.model.GroupCreateResponse
 import app.splity.android.data.model.GroupScreenResponse
 import app.splity.android.data.model.InviteParticipantRequest
@@ -155,6 +156,9 @@ class SplityApiClient(
     suspend fun removeFriend(friendId: String) {
         requestUnit("DELETE", "/api/mobile/friends/$friendId")
     }
+
+    suspend fun getFriendDetail(friendId: String): FriendDetailResponse =
+        request("GET", "/api/mobile/friends/$friendId", FriendDetailResponse.serializer())
 
     private suspend fun requestUnit(method: String, path: String, jsonBody: String? = null) {
         request(method, path, String.serializer(), jsonBody, ignoreBody = true)

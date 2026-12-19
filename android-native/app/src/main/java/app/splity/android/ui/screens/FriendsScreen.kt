@@ -65,7 +65,7 @@ fun FriendsScreen(
     onAddFriend: (name: String, email: String?) -> Unit,
     onSendInvite: (friendId: String) -> Unit,
     onRemoveFriend: (friendId: String) -> Unit,
-    onOpenDirectGroup: (String) -> Unit,
+    onOpenFriend: (friendId: String) -> Unit,
 ) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
@@ -142,7 +142,7 @@ fun FriendsScreen(
                     FriendCard(
                         friend = friend,
                         onOpen = {
-                            friend.directGroupId?.let(onOpenDirectGroup)
+                            onOpenFriend(friend.id)
                         },
                         onInvite = { onSendInvite(friend.id) },
                         onRemind = { amountText ->
@@ -184,7 +184,7 @@ private fun FriendCard(
     val nonZeroBalances = friend.balances.filter { it.amount != 0L }
     val primaryBalance = nonZeroBalances.firstOrNull()
 
-    SplityCard(onClick = if (friend.directGroupId != null) onOpen else null) {
+    SplityCard(onClick = onOpen) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -2,14 +2,16 @@
 
 import { CurrentGroupProvider } from '@/app/groups/[groupId]/current-group-context'
 import { ExpenseCard } from '@/app/groups/[groupId]/expenses/expense-card'
+import { GroupTypeBadge } from '@/components/group-type-badge'
 import { SettleUpDialog } from '@/components/settle-up-dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
-import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
+import { cn, formatCurrency, formatDateOnly, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { ArrowLeft, Loader2, Mail, Plus } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Loader2, Mail, Plus } from 'lucide-react'
 import { useLocale } from 'next-intl'
 import Link from 'next/link'
 
@@ -56,9 +58,9 @@ export function FriendDetailClient({ friendId }: { friendId: string }) {
   const myParticipant = directGroup.participants.find(
     (p) => p.userId === meData?.user?.id,
   )
-  const myBalance = myParticipant
-    ? (balancesData?.balances[myParticipant.id]?.total ?? 0)
-    : 0
+  const totalBalances = details.totalBalances ?? []
+  const sharedGroups = details.sharedGroups ?? []
+  const sharedTransactions = sharedGroups.flatMap((sg) => sg.expenses)
 
   return (
     <div className="space-y-5">
@@ -80,22 +82,35 @@ export function FriendDetailClient({ friendId }: { friendId: string }) {
                 {details.friend.email}
               </p>
             )}
-            <p
-              className={cn(
-                'mt-2 text-sm font-semibold tabular-nums',
-                myBalance > 0
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : myBalance < 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-muted-foreground',
+            <div className="mt-2 space-y-1">
+              {totalBalances.length === 0 ? (
+                <p className="text-sm font-semibold text-muted-foreground">
+                  All settled up across 1-on-1 and shared groups
+                </p>
+              ) : (
+                totalBalances.map((b) => {
+                  const bucketCurrency = getCurrencyFromGroup({
+                    currency: b.currency,
+                    currencyCode: b.currencyCode,
+                  })
+                  return (
+                    <p
+                      key={bucketCurrency.code || bucketCurrency.symbol}
+                      className={cn(
+                        'text-sm font-semibold tabular-nums',
+                        b.amount > 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400',
+                      )}
+                    >
+                      {b.amount > 0
+                        ? `${details.friend.name} owes you ${formatCurrency(bucketCurrency, b.amount, locale)}`
+                        : `You owe ${details.friend.name} ${formatCurrency(bucketCurrency, Math.abs(b.amount), locale)}`}
+                    </p>
+                  )
+                })
               )}
-            >
-              {myBalance === 0
-                ? '1-on-1 balance is settled up'
-                : myBalance > 0
-                  ? `${details.friend.name} owes you ${formatCurrency(currency, myBalance, locale)}`
-                  : `You owe ${details.friend.name} ${formatCurrency(currency, Math.abs(myBalance), locale)}`}
-            </p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {details.friend.email && !details.friend.friendUserId && (
@@ -157,6 +172,108 @@ export function FriendDetailClient({ friendId }: { friendId: string }) {
           </div>
         </CardHeader>
       </Card>
+
+      {sharedGroups.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Shared Groups ({sharedGroups.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {sharedGroups.map((sg) => {
+              const sgCurrency = getCurrencyFromGroup({
+                currency: sg.currency,
+                currencyCode: sg.currencyCode,
+              })
+              return (
+                <Link
+                  key={sg.groupId}
+                  href={`/groups/${sg.groupId}/balances`}
+                  className="flex items-center justify-between gap-3 rounded-lg border p-3 hover:border-emerald-400/60 transition-colors"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-medium truncate">{sg.groupName}</span>
+                    <GroupTypeBadge groupType={sg.groupType} />
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        'tabular-nums',
+                        sg.netBalance > 0
+                          ? 'text-emerald-600 border-emerald-500/30 dark:text-emerald-400'
+                          : sg.netBalance < 0
+                            ? 'text-rose-600 border-rose-500/30 dark:text-rose-400'
+                            : 'text-muted-foreground',
+                      )}
+                    >
+                      {sg.netBalance === 0
+                        ? 'Settled up'
+                        : sg.netBalance > 0
+                          ? `owes you ${formatCurrency(sgCurrency, sg.netBalance, locale)}`
+                          : `you owe ${formatCurrency(sgCurrency, Math.abs(sg.netBalance), locale)}`}
+                    </Badge>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                </Link>
+              )
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {sharedTransactions.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Shared Group Transactions ({sharedTransactions.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="divide-y p-0">
+            {sharedTransactions.map((tx) => {
+              const txCurrency = getCurrencyFromGroup({
+                currency: tx.currency,
+                currencyCode: tx.currencyCode,
+              })
+              return (
+                <Link
+                  key={`${tx.groupId}-${tx.id}`}
+                  href={`/groups/${tx.groupId}/expenses`}
+                  className="flex items-center justify-between gap-3 px-6 py-3 hover:bg-muted/40 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm truncate">{tx.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {tx.groupName} · {tx.paidByName} paid ·{' '}
+                      {formatDateOnly(new Date(tx.expenseDate), locale, {
+                        dateStyle: 'medium',
+                      })}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-sm font-medium tabular-nums">
+                      {formatCurrency(txCurrency, tx.amount, locale)}
+                    </p>
+                    <p
+                      className={cn(
+                        'text-xs font-semibold tabular-nums',
+                        tx.bilateralAmount > 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400',
+                      )}
+                    >
+                      {tx.bilateralAmount > 0
+                        ? `lent ${formatCurrency(txCurrency, tx.bilateralAmount, locale)}`
+                        : `owe ${formatCurrency(txCurrency, Math.abs(tx.bilateralAmount), locale)}`}
+                    </p>
+                  </div>
+                </Link>
+              )
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       <CurrentGroupProvider
         isLoading={false}

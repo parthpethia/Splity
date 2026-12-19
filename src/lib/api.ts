@@ -1472,6 +1472,43 @@ export async function addFriend(
   })
 }
 
+function findMatchingFriendParticipant<
+  T extends { id: string; userId: string | null; email: string | null; name: string },
+>(
+  participants: T[],
+  myParticipantId: string,
+  friend: { friendUserId: string | null; email: string | null; name: string },
+): T | undefined {
+  return participants.find(
+    (p) =>
+      p.id !== myParticipantId &&
+      ((friend.friendUserId && p.userId === friend.friendUserId) ||
+        (friend.email &&
+          p.email &&
+          p.email.toLowerCase() === friend.email.toLowerCase()) ||
+        p.name.toLowerCase() === friend.name.toLowerCase()),
+  )
+}
+
+function getBilateralFromPairwise(
+  pairwise: ReturnType<typeof getPairwiseReimbursements>,
+  myParticipantId: string,
+  friendParticipantId: string,
+): number {
+  let bilateral = 0
+  for (const edge of pairwise) {
+    if (edge.from === friendParticipantId && edge.to === myParticipantId) {
+      bilateral += edge.amount
+    } else if (
+      edge.from === myParticipantId &&
+      edge.to === friendParticipantId
+    ) {
+      bilateral -= edge.amount
+    }
+  }
+  return bilateral
+}
+
 export async function listFriends(userId: string) {
   const [friends, sharedGroups] = await Promise.all([
     prisma.friend.findMany({
@@ -1566,27 +1603,17 @@ export async function listFriends(userId: string) {
       myParticipantId,
       pairwise,
     } of sharedGroupPairs.values()) {
-      const friendParticipant = group.participants.find(
-        (p) =>
-          p.id !== myParticipantId &&
-          ((friend.friendUserId && p.userId === friend.friendUserId) ||
-            (friend.email &&
-              p.email &&
-              p.email.toLowerCase() === friend.email.toLowerCase()) ||
-            p.name.toLowerCase() === friend.name.toLowerCase()),
+      const friendParticipant = findMatchingFriendParticipant(
+        group.participants,
+        myParticipantId,
+        friend,
       )
       if (friendParticipant) {
-        let bilateral = 0
-        for (const edge of pairwise) {
-          if (edge.from === friendParticipant.id && edge.to === myParticipantId) {
-            bilateral += edge.amount
-          } else if (
-            edge.from === myParticipantId &&
-            edge.to === friendParticipant.id
-          ) {
-            bilateral -= edge.amount
-          }
-        }
+        const bilateral = getBilateralFromPairwise(
+          pairwise,
+          myParticipantId,
+          friendParticipant.id,
+        )
         addBucket(group.currency, group.currencyCode, bilateral)
       }
     }
@@ -1604,17 +1631,138 @@ export async function getFriendDetails(userId: string, friendId: string) {
   })
   if (!friend) return null
 
-  const directGroup = friend.directGroupId
-    ? await getGroup(friend.directGroupId)
-    : null
-  const directExpenses = friend.directGroupId
-    ? await getGroupExpenses(friend.directGroupId)
-    : []
+  const [directGroup, directExpenses, sharedGroups] = await Promise.all([
+    friend.directGroupId ? getGroup(friend.directGroupId) : Promise.resolve(null),
+    friend.directGroupId ? getGroupExpenses(friend.directGroupId) : Promise.resolve([]),
+    prisma.group.findMany({
+      where: {
+        isDirect: false,
+        participants: { some: { userId } },
+      },
+      include: { participants: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ])
+
+  const currencyBuckets = new Map<
+    string,
+    { currency: string; currencyCode: string | null; amount: number }
+  >()
+  const addBucket = (
+    currency: string,
+    currencyCode: string | null,
+    amount: number,
+  ) => {
+    if (amount === 0) return
+    const key = currencyCode || `custom:${currency}`
+    const existing = currencyBuckets.get(key)
+    if (existing) {
+      existing.amount += amount
+    } else {
+      currencyBuckets.set(key, { currency, currencyCode, amount })
+    }
+  }
+
+  let directBalance = 0
+  if (directGroup) {
+    const me = directGroup.participants.find((p) => p.userId === userId)
+    if (me) {
+      const balances = getBalances(directExpenses)
+      directBalance = balances[me.id]?.total ?? 0
+      addBucket(directGroup.currency, directGroup.currencyCode, directBalance)
+    }
+  }
+
+  const matchingSharedGroups: {
+    group: (typeof sharedGroups)[number]
+    myParticipantId: string
+    friendParticipantId: string
+  }[] = []
+
+  for (const group of sharedGroups) {
+    const me = group.participants.find((p) => p.userId === userId)
+    if (!me) continue
+    const friendParticipant = findMatchingFriendParticipant(
+      group.participants,
+      me.id,
+      friend,
+    )
+    if (friendParticipant) {
+      matchingSharedGroups.push({
+        group,
+        myParticipantId: me.id,
+        friendParticipantId: friendParticipant.id,
+      })
+    }
+  }
+
+  const sharedExpensesByGroup = await getExpensesForGroupsBatched(
+    matchingSharedGroups.map((m) => m.group.id),
+  )
+  // Also fetch full metadata (title, expenseDate, category) for shared expenses involving both
+  const sharedGroupSummaries = await Promise.all(
+    matchingSharedGroups.map(
+      async ({ group, myParticipantId, friendParticipantId }) => {
+        const batchedExpenses = sharedExpensesByGroup.get(group.id) ?? []
+        const pairwise = getPairwiseReimbursements(batchedExpenses)
+        const netBalance = getBilateralFromPairwise(
+          pairwise,
+          myParticipantId,
+          friendParticipantId,
+        )
+        addBucket(group.currency, group.currencyCode, netBalance)
+
+        const fullExpenses = await getGroupExpenses(group.id, {
+          length: 50,
+          sort: 'date_desc',
+        })
+        const relevantExpenses = fullExpenses
+          .map((exp) => {
+            const singlePairwise = getPairwiseReimbursements([exp])
+            const delta = getBilateralFromPairwise(
+              singlePairwise,
+              myParticipantId,
+              friendParticipantId,
+            )
+            if (delta === 0) return null
+            return {
+              id: exp.id,
+              groupId: group.id,
+              groupName: group.name,
+              currency: group.currency,
+              currencyCode: group.currencyCode,
+              title: exp.title,
+              amount: exp.amount,
+              expenseDate: exp.expenseDate,
+              isReimbursement: exp.isReimbursement,
+              paidByName: exp.paidBy.name,
+              bilateralAmount: delta,
+            }
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null)
+
+        return {
+          groupId: group.id,
+          groupName: group.name,
+          groupType: group.groupType,
+          currency: group.currency,
+          currencyCode: group.currencyCode,
+          netBalance,
+          myParticipantId,
+          friendParticipantId,
+          expenses: relevantExpenses,
+        }
+      },
+    ),
+  )
 
   return {
     friend,
     directGroup,
     directExpenses,
+    directBalance,
+    totalBalances: [...currencyBuckets.values()],
+    sharedGroups: sharedGroupSummaries,
   }
 }
 

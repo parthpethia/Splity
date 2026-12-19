@@ -185,6 +185,49 @@ data class FriendDto(
 )
 
 @Serializable
+data class SharedFriendExpenseDto(
+    val id: String,
+    val groupId: String,
+    val groupName: String,
+    val currency: String = "₹",
+    val currencyCode: String? = "INR",
+    val title: String,
+    val amount: Long,
+    val expenseDate: String = "",
+    val isReimbursement: Boolean = false,
+    val paidByName: String = "",
+    val bilateralAmount: Long = 0,
+)
+
+@Serializable
+data class SharedFriendGroupDto(
+    val groupId: String,
+    val groupName: String,
+    val groupType: String = "other",
+    val currency: String = "₹",
+    val currencyCode: String? = "INR",
+    val netBalance: Long = 0,
+    val myParticipantId: String = "",
+    val friendParticipantId: String = "",
+    val expenses: List<SharedFriendExpenseDto> = emptyList(),
+)
+
+@Serializable
+data class FriendDetailsPayloadDto(
+    val friend: FriendDto,
+    val directGroup: GroupRecordDto? = null,
+    val directExpenses: List<ExpenseDto> = emptyList(),
+    val directBalance: Long = 0,
+    val totalBalances: List<FriendBalanceDto> = emptyList(),
+    val sharedGroups: List<SharedFriendGroupDto> = emptyList(),
+)
+
+@Serializable
+data class FriendDetailResponse(
+    val details: FriendDetailsPayloadDto,
+)
+
+@Serializable
 data class InviteResultDto(
     val sent: Boolean = false,
     val alreadyJoined: Boolean = false,

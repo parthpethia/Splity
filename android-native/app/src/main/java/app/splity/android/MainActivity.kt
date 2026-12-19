@@ -61,6 +61,7 @@ import app.splity.android.ui.screens.AuthScreen
 import app.splity.android.ui.screens.CreateOrEditGroupScreen
 import app.splity.android.ui.screens.ExpenseDetailBottomSheet
 import app.splity.android.ui.screens.ExpenseFormScreen
+import app.splity.android.ui.screens.FriendDetailScreen
 import app.splity.android.ui.screens.FriendsScreen
 import app.splity.android.ui.screens.GroupDetailScreen
 import app.splity.android.ui.screens.HomeScreen
@@ -250,9 +251,26 @@ private fun SplityRoot(mainVm: MainViewModel) {
                         onAddFriend = { name, email -> mainVm.addFriend(name, email) },
                         onSendInvite = { friendId -> mainVm.sendFriendInvite(friendId) },
                         onRemoveFriend = { friendId -> mainVm.removeFriend(friendId) },
-                        onOpenDirectGroup = { groupId -> navController.navigate("group/$groupId") },
+                        onOpenFriend = { friendId -> navController.navigate("friend/$friendId") },
                     )
                 }
+            }
+
+            composable(
+                route = "friend/{friendId}",
+                arguments = listOf(navArgument("friendId") { type = NavType.StringType }),
+            ) { entry ->
+                val friendId = entry.arguments?.getString("friendId").orEmpty()
+                FriendDetailScreen(
+                    friendId = friendId,
+                    apiClient = mainVm.apiClient,
+                    onBack = {
+                        mainVm.loadBootstrap()
+                        navController.popBackStack()
+                    },
+                    onOpenGroup = { groupId -> navController.navigate("group/$groupId") },
+                    onSendInvite = { fid -> mainVm.sendFriendInvite(fid) },
+                )
             }
 
             composable(BottomTab.ACTIVITY.route) {
