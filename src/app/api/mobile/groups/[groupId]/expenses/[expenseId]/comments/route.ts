@@ -1,5 +1,9 @@
 import { createExpenseComment, deleteExpenseComment } from '@/lib/api'
-import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import {
+  mobileErrorResponse,
+  requireMobileGroupAccess,
+  requireMobileUser,
+} from '@/lib/mobile-api'
 import { expenseCommentSchema } from '@/lib/schemas'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -18,6 +22,9 @@ export async function POST(
 
   try {
     const { groupId, expenseId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const body = await request.json()
     const parsed = commentBodySchema.parse(body)
     const authorName =
@@ -34,11 +41,18 @@ export async function POST(
   }
 }
 
-export async function DELETE(request: Request) {
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ groupId: string; expenseId: string }> },
+) {
   const auth = await requireMobileUser()
   if (auth.response) return auth.response
 
   try {
+    const { groupId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const url = new URL(request.url)
     const commentId = url.searchParams.get('commentId')
     if (!commentId) {

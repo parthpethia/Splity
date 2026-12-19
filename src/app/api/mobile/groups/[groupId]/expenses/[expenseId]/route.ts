@@ -1,5 +1,9 @@
 import { deleteExpense, getExpense, updateExpense } from '@/lib/api'
-import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import {
+  mobileErrorResponse,
+  requireMobileGroupAccess,
+  requireMobileUser,
+} from '@/lib/mobile-api'
 import { expenseFormSchema } from '@/lib/schemas'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -18,6 +22,9 @@ export async function GET(
 
   try {
     const { groupId, expenseId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const expense = await getExpense(groupId, expenseId)
     if (!expense) {
       return NextResponse.json({ error: 'Expense not found.' }, { status: 404 })
@@ -37,6 +44,9 @@ export async function PATCH(
 
   try {
     const { groupId, expenseId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const body = await request.json()
     const parsed = updateExpenseBodySchema.parse(body)
     const expense = await updateExpense(
@@ -60,6 +70,9 @@ export async function DELETE(
 
   try {
     const { groupId, expenseId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const url = new URL(request.url)
     const participantId = url.searchParams.get('participantId') ?? undefined
     await deleteExpense(groupId, expenseId, participantId)

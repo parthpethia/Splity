@@ -1,5 +1,9 @@
 import { createExpense } from '@/lib/api'
-import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import {
+  mobileErrorResponse,
+  requireMobileGroupAccess,
+  requireMobileUser,
+} from '@/lib/mobile-api'
 import { expenseFormSchema } from '@/lib/schemas'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -22,6 +26,9 @@ export async function POST(
 
   try {
     const { groupId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const body = await request.json()
     const parsed = createExpenseBodySchema.parse(body)
     const expense = await createExpense(

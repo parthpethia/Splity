@@ -48,9 +48,6 @@ class MainViewModel(
     val session: StateFlow<AuthSession?> = sessionStore.sessionFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val apiBaseUrl: StateFlow<String> = sessionStore.apiBaseUrlFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "http://127.0.0.1:3000")
-
     val themeMode: StateFlow<String> = sessionStore.themeModeFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, "system")
 
@@ -311,17 +308,6 @@ class MainViewModel(
                     loadBootstrap()
                 }
                 .onFailure { err -> showToast(err.message ?: "Update failed") }
-        }
-    }
-
-    fun updateApiBaseUrl(url: String) {
-        viewModelScope.launch {
-            sessionStore.setApiBaseUrl(url)
-            SplityLogger.i("CFG", "API server URL set to $url")
-            showToast("Server updated to ${url.trim().trimEnd('/')}")
-            if (session.value != null) {
-                loadBootstrap()
-            }
         }
     }
 

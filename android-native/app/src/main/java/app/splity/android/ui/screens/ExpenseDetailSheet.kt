@@ -212,7 +212,7 @@ fun ExpenseDetailBottomSheet(
                                 )
                                 Text(comment.content, style = MaterialTheme.typography.bodyMedium)
                             }
-                            if (comment.userId == null || comment.userId == currentUserId) {
+                            if (comment.userId != null && comment.userId == currentUserId) {
                                 IconButton(
                                     onClick = { onDeleteComment(comment.id) },
                                     modifier = Modifier.size(28.dp),

@@ -102,7 +102,6 @@ private enum class BottomTab(
 private fun SplityRoot(mainVm: MainViewModel) {
     val session by mainVm.session.collectAsState()
     val uiState by mainVm.uiState.collectAsState()
-    val apiBaseUrl by mainVm.apiBaseUrl.collectAsState()
     val themeMode by mainVm.themeMode.collectAsState()
     val savedUpiMap by mainVm.savedUpiMap.collectAsState()
 
@@ -127,11 +126,9 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     isBusy = uiState.isAuthBusy,
                     error = uiState.authError,
                     infoMessage = uiState.authInfo,
-                    currentBaseUrl = apiBaseUrl,
                     onSignIn = { email, pwd -> mainVm.signIn(email, pwd) },
                     onSignUp = { name, email, pwd -> mainVm.signUp(name, email, pwd) },
                     onMagicLink = { email -> mainVm.sendMagicLink(email) },
-                    onUpdateBaseUrl = { mainVm.updateApiBaseUrl(it) },
                     onClearFeedback = { mainVm.clearAuthFeedback() },
                 )
             }
@@ -288,9 +285,7 @@ private fun SplityRoot(mainVm: MainViewModel) {
                 Box(modifier = Modifier.padding(top = innerPadding.calculateTopPadding())) {
                     AccountScreen(
                         user = session?.user,
-                        apiBaseUrl = apiBaseUrl,
                         themeMode = themeMode,
-                        onUpdateApiBaseUrl = { mainVm.updateApiBaseUrl(it) },
                         onThemeChange = { mainVm.setThemeMode(it) },
                         onSignOut = { mainVm.signOut() },
                     )

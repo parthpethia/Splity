@@ -1,3 +1,4 @@
+import { hasGroupAccess } from '@/lib/api'
 import { getAuthenticatedUser, type AuthenticatedUser } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { ZodError } from 'zod'
@@ -18,6 +19,23 @@ export async function requireMobileUser(): Promise<
   return { user }
 }
 
+export async function requireMobileGroupAccess(
+  userId: string,
+  groupId: string,
+): Promise<NextResponse | null> {
+  const access = await hasGroupAccess(userId, groupId)
+  if (!access.exists) {
+    return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
+  }
+  if (!access.allowed) {
+    return NextResponse.json(
+      { error: 'Not authorized to access this group.' },
+      { status: 403 },
+    )
+  }
+  return null
+}
+
 export function mobileErrorResponse(err: unknown, context = 'Mobile API') {
   console.error(`[${context}]`, err)
   if (err instanceof ZodError) {
@@ -33,10 +51,13 @@ export function mobileErrorResponse(err: unknown, context = 'Mobile API') {
   const message =
     err instanceof Error ? err.message : 'An unexpected error occurred.'
   const lower = message.toLowerCase()
-  const status = lower.includes('only the group admin')
-    ? 403
-    : lower.includes('not found')
-      ? 404
-      : 400
+  const status =
+    lower.includes('only the group admin') ||
+    lower.includes('not authorized') ||
+    lower.includes('forbidden')
+      ? 403
+      : lower.includes('not found')
+        ? 404
+        : 400
   return NextResponse.json({ error: message }, { status })
 }

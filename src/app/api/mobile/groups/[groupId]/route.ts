@@ -51,6 +51,15 @@ export async function GET(
     if (!group) {
       return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
     }
+    if (
+      group.isDirect &&
+      !group.participants.some((p) => p.userId === auth.user.id)
+    ) {
+      return NextResponse.json(
+        { error: 'Not authorized to access this private group.' },
+        { status: 403 },
+      )
+    }
 
     await ensureUserGroup(auth.user.id, groupId).catch(() => {})
 
@@ -113,6 +122,19 @@ export async function PATCH(
 
   try {
     const { groupId } = await context.params
+    const existingGroup = await getGroup(groupId)
+    if (!existingGroup) {
+      return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
+    }
+    if (
+      existingGroup.isDirect &&
+      !existingGroup.participants.some((p) => p.userId === auth.user.id)
+    ) {
+      return NextResponse.json(
+        { error: 'Not authorized to modify this private group.' },
+        { status: 403 },
+      )
+    }
     const body = await request.json()
     const parsed = patchSchema.parse(body)
 

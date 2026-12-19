@@ -1,11 +1,11 @@
 package app.splity.android.ui.screens
 
+import android.util.Patterns
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,24 +38,20 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import app.splity.android.BuildConfig
 import app.splity.android.ui.components.SplityCard
 import app.splity.android.ui.theme.EmeraldDeep
 import app.splity.android.ui.theme.TealAccent
@@ -66,11 +61,9 @@ fun AuthScreen(
     isBusy: Boolean,
     error: String?,
     infoMessage: String?,
-    currentBaseUrl: String,
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (fullName: String, email: String, password: String) -> Unit,
     onMagicLink: (email: String) -> Unit,
-    onUpdateBaseUrl: (String) -> Unit,
     onClearFeedback: () -> Unit,
 ) {
     var modeIndex by remember { mutableIntStateOf(0) } // 0 = Sign in, 1 = Sign up
@@ -78,8 +71,19 @@ fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var showServerConfig by remember { mutableStateOf(false) }
-    var customUrl by remember(currentBaseUrl) { mutableStateOf(currentBaseUrl) }
+
+    val trimmedEmail = email.trim()
+    val isValidEmail = Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()
+    val canSubmit = !isBusy && isValidEmail && password.length >= 6 && (modeIndex == 0 || fullName.trim().length >= 2)
+    val submitAuth = {
+        if (canSubmit) {
+            if (modeIndex == 0) {
+                onSignIn(trimmedEmail, password)
+            } else {
+                onSignUp(fullName.trim(), trimmedEmail, password)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -196,6 +200,9 @@ fun AuthScreen(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { submitAuth() },
+                    ),
                 )
 
                 if (!error.isNullOrBlank()) {
@@ -229,14 +236,8 @@ fun AuthScreen(
                 }
 
                 Button(
-                    onClick = {
-                        if (modeIndex == 0) {
-                            onSignIn(email, password)
-                        } else {
-                            onSignUp(fullName, email, password)
-                        }
-                    },
-                    enabled = !isBusy && email.isNotBlank() && password.length >= 6 && (modeIndex == 0 || fullName.trim().length >= 2),
+                    onClick = { submitAuth() },
+                    enabled = canSubmit,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -258,70 +259,14 @@ fun AuthScreen(
 
                 if (modeIndex == 0) {
                     OutlinedButton(
-                        onClick = { onMagicLink(email) },
-                        enabled = !isBusy && email.contains("@"),
+                        onClick = { onMagicLink(trimmedEmail) },
+                        enabled = !isBusy && isValidEmail,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Text("Send magic sign-in link instead")
-                    }
-                }
-            }
-        }
-
-        // Server connection switcher for USB debugging / production
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TextButton(
-                onClick = { showServerConfig = !showServerConfig },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Icon(Icons.Rounded.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.size(6.dp))
-                Text("Server: ${currentBaseUrl.removePrefix("https://").removePrefix("http://")}")
-            }
-
-            AnimatedVisibility(visible = showServerConfig) {
-                SplityCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "API Server Endpoint",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = customUrl == "http://127.0.0.1:3000",
-                                onClick = {
-                                    customUrl = "http://127.0.0.1:3000"
-                                    onUpdateBaseUrl(customUrl)
-                                },
-                                label = { Text("USB Localhost") },
-                            )
-                            FilterChip(
-                                selected = customUrl == BuildConfig.PROD_API_BASE_URL,
-                                onClick = {
-                                    customUrl = BuildConfig.PROD_API_BASE_URL
-                                    onUpdateBaseUrl(customUrl)
-                                },
-                                label = { Text("Production") },
-                            )
-                        }
-                        OutlinedTextField(
-                            value = customUrl,
-                            onValueChange = { customUrl = it },
-                            label = { Text("Custom server URL") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        Button(
-                            onClick = { onUpdateBaseUrl(customUrl) },
-                            modifier = Modifier.align(Alignment.End),
-                        ) {
-                            Text("Save Server")
-                        }
                     }
                 }
             }

@@ -16,7 +16,7 @@ class SplityApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        SplityLogger.i("App", "SplityApp initialized (default API: ${BuildConfig.DEFAULT_API_BASE_URL})")
+        SplityLogger.i("App", "SplityApp initialized (API: ${BuildConfig.PROD_API_BASE_URL})")
         sessionStore = SessionStore(this)
         authClient = SupabaseAuthClient()
         apiClient = SplityApiClient(sessionStore, authClient)

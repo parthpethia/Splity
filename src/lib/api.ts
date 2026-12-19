@@ -299,14 +299,17 @@ export async function deleteExpense(
   participantId?: string,
 ) {
   const existingExpense = await getExpense(groupId, expenseId)
+  if (!existingExpense) {
+    throw new Error('Expense not found.')
+  }
   await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
     participantId,
     expenseId,
-    data: existingExpense?.title,
+    data: existingExpense.title,
   })
 
   await prisma.expense.delete({
-    where: { id: expenseId },
+    where: { id: existingExpense.id },
     include: { paidFor: true, paidBy: true },
   })
 }
@@ -869,7 +872,7 @@ export async function getActiveRecurringExpenses(groupId: string) {
 }
 
 export async function getExpense(groupId: string, expenseId: string) {
-  return prisma.expense.findUnique({
+  const expense = await prisma.expense.findUnique({
     where: { id: expenseId },
     include: {
       paidBy: true,
@@ -885,6 +888,10 @@ export async function getExpense(groupId: string, expenseId: string) {
       recurringExpenseLink: true,
     },
   })
+  if (!expense || expense.groupId !== groupId) {
+    return null
+  }
+  return expense
 }
 
 export async function getActivities(
@@ -1130,6 +1137,36 @@ function createPayloadForNewRecurringExpenseLink(
   }
 
   return recurringExpenseLinkPayload as RecurringExpenseLink
+}
+
+export async function hasGroupAccess(
+  userId: string,
+  groupId: string,
+): Promise<{ exists: boolean; allowed: boolean }> {
+  const group = await prisma.group.findUnique({
+    where: { id: groupId },
+    select: {
+      id: true,
+      isDirect: true,
+      createdByUserId: true,
+      participants: { select: { userId: true } },
+    },
+  })
+  if (!group) {
+    return { exists: false, allowed: false }
+  }
+  const isParticipant = group.participants.some((p) => p.userId === userId)
+  if (group.isDirect) {
+    return { exists: true, allowed: isParticipant }
+  }
+  if (group.createdByUserId === userId || isParticipant) {
+    return { exists: true, allowed: true }
+  }
+  const membership = await prisma.userGroup.findUnique({
+    where: { userId_groupId: { userId, groupId } },
+    select: { id: true },
+  })
+  return { exists: true, allowed: Boolean(membership) }
 }
 
 export async function ensureUserGroup(
@@ -1468,9 +1505,24 @@ export async function deleteExpenseComment(
 ) {
   const comment = await prisma.expenseComment.findUnique({
     where: { id: commentId },
+    include: {
+      expense: {
+        select: {
+          group: {
+            select: {
+              createdByUserId: true,
+              isDirect: true,
+              participants: { select: { userId: true } },
+            },
+          },
+        },
+      },
+    },
   })
   if (!comment) throw new Error('Comment not found')
-  if (comment.userId && comment.userId !== userId) {
+  const isAuthor = Boolean(comment.userId && comment.userId === userId)
+  const isAdmin = isGroupAdmin(comment.expense?.group, userId)
+  if (!isAuthor && !isAdmin) {
     throw new Error('Not authorized to delete this comment')
   }
   await prisma.expenseComment.delete({ where: { id: commentId } })

@@ -16,19 +16,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ClearAll
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -56,13 +52,10 @@ import app.splity.android.ui.components.SplityCard
 @Composable
 fun AccountScreen(
     user: AuthenticatedUser?,
-    apiBaseUrl: String,
     themeMode: String,
-    onUpdateApiBaseUrl: (String) -> Unit,
     onThemeChange: (String) -> Unit,
     onSignOut: () -> Unit,
 ) {
-    var customUrl by remember(apiBaseUrl) { mutableStateOf(apiBaseUrl) }
     var showLogsSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -132,79 +125,30 @@ fun AccountScreen(
             }
         }
 
-        item {
-            SplityCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (BuildConfig.DEBUG) {
+            item {
+                SplityCard(onClick = { showLogsSheet = true }) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Backend Server", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text(
-                        text = "Use USB Localhost (with adb reverse tcp:3000 tcp:3000) for local debugging, or Production once deployed.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = customUrl == "http://127.0.0.1:3000",
-                            onClick = {
-                                customUrl = "http://127.0.0.1:3000"
-                                onUpdateApiBaseUrl(customUrl)
-                            },
-                            label = { Text("USB Localhost") },
-                        )
-                        FilterChip(
-                            selected = customUrl == BuildConfig.PROD_API_BASE_URL,
-                            onClick = {
-                                customUrl = BuildConfig.PROD_API_BASE_URL
-                                onUpdateApiBaseUrl(customUrl)
-                            },
-                            label = { Text("Production") },
-                        )
-                    }
-                    OutlinedTextField(
-                        value = customUrl,
-                        onValueChange = { customUrl = it },
-                        label = { Text("Server URL") },
-                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    Button(
-                        onClick = { onUpdateApiBaseUrl(customUrl) },
-                        modifier = Modifier.align(Alignment.End),
-                    ) {
-                        Text("Apply Server URL")
-                    }
-                }
-            }
-        }
-
-        item {
-            SplityCard(onClick = { showLogsSheet = true }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Column {
-                            Text("Debug Logs", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Inspect live network, auth & app logs",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text("Debug Logs", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "Inspect live network, auth & app logs",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
+                        Text("View", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     }
-                    Text("View", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -226,7 +170,7 @@ fun AccountScreen(
 
         item {
             Text(
-                text = "Splitsy Android · v${BuildConfig.VERSION_NAME} · Created by Parth Pethia",
+                text = "Splitsy · v${BuildConfig.VERSION_NAME} · Created by Parth Pethia",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -234,7 +178,7 @@ fun AccountScreen(
         }
     }
 
-    if (showLogsSheet) {
+    if (BuildConfig.DEBUG && showLogsSheet) {
         DebugLogsSheet(onDismiss = { showLogsSheet = false })
     }
 }

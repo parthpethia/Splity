@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import app.splity.android.BuildConfig
 import app.splity.android.data.model.AuthSession
 import app.splity.android.data.model.AuthenticatedUser
 import kotlinx.coroutines.flow.Flow
@@ -27,7 +26,6 @@ class SessionStore(private val context: Context) {
         val USER_ID = stringPreferencesKey("user_id")
         val USER_EMAIL = stringPreferencesKey("user_email")
         val USER_FULL_NAME = stringPreferencesKey("user_full_name")
-        val API_BASE_URL = stringPreferencesKey("api_base_url")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SAVED_UPI_MAP = stringPreferencesKey("saved_upi_map")
     }
@@ -50,15 +48,6 @@ class SessionStore(private val context: Context) {
         )
     }
 
-    val apiBaseUrlFlow: Flow<String> = context.dataStore.data.map { prefs ->
-        val raw = prefs[Keys.API_BASE_URL]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_API_BASE_URL
-        if (raw.equals("https://splity.pethiya.com", ignoreCase = true)) {
-            BuildConfig.PROD_API_BASE_URL
-        } else {
-            raw
-        }
-    }
-
     val themeModeFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.THEME_MODE] ?: "system"
     }
@@ -69,8 +58,6 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun getSession(): AuthSession? = sessionFlow.first()
-
-    suspend fun getApiBaseUrl(): String = apiBaseUrlFlow.first().trimEnd('/')
 
     suspend fun saveSession(session: AuthSession) {
         context.dataStore.edit { prefs ->
@@ -99,17 +86,6 @@ class SessionStore(private val context: Context) {
             prefs.remove(Keys.USER_ID)
             prefs.remove(Keys.USER_EMAIL)
             prefs.remove(Keys.USER_FULL_NAME)
-        }
-    }
-
-    suspend fun setApiBaseUrl(url: String) {
-        val cleaned = url.trim().trimEnd('/')
-        context.dataStore.edit { prefs ->
-            if (cleaned.isEmpty()) {
-                prefs.remove(Keys.API_BASE_URL)
-            } else {
-                prefs[Keys.API_BASE_URL] = cleaned
-            }
         }
     }
 

@@ -1,6 +1,7 @@
 package app.splity.android.core
 
 import android.util.Log
+import app.splity.android.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,22 +27,29 @@ object SplityLogger {
     val entries: StateFlow<List<LogEntry>> = _entries.asStateFlow()
 
     fun i(tag: String, message: String) {
+        if (!BuildConfig.DEBUG) return
         Log.i(ROOT_TAG, "[$tag] $message")
         append(LogLevel.INFO, tag, message)
     }
 
     fun w(tag: String, message: String) {
+        if (!BuildConfig.DEBUG) return
         Log.w(ROOT_TAG, "[$tag] $message")
         append(LogLevel.WARN, tag, message)
     }
 
     fun e(tag: String, message: String, throwable: Throwable? = null) {
-        val full = if (throwable != null) "$message: ${throwable.message}" else message
-        Log.e(ROOT_TAG, "[$tag] $full", throwable)
-        append(LogLevel.ERROR, tag, full)
+        if (BuildConfig.DEBUG) {
+            val full = if (throwable != null) "$message: ${throwable.message}" else message
+            Log.e(ROOT_TAG, "[$tag] $full", throwable)
+            append(LogLevel.ERROR, tag, full)
+        } else {
+            Log.e(ROOT_TAG, "[$tag] $message")
+        }
     }
 
     fun net(message: String) {
+        if (!BuildConfig.DEBUG) return
         Log.d(ROOT_TAG, "[NET] $message")
         append(LogLevel.NET, "NET", message)
     }

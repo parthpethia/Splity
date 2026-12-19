@@ -49,15 +49,33 @@ android {
         buildConfigField("String", "PROD_API_BASE_URL", "\"https://splitsy.pethiya.com\"")
     }
 
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            val ksProps = Properties()
+            keystorePropsFile.inputStream().use { ksProps.load(it) }
+            create("release") {
+                val storeFilePath = ksProps.getProperty("storeFile")?.trim()
+                if (!storeFilePath.isNullOrEmpty()) {
+                    storeFile = rootProject.file(storeFilePath)
+                }
+                storePassword = ksProps.getProperty("storePassword")
+                keyAlias = ksProps.getProperty("keyAlias")
+                keyPassword = ksProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
-            val defaultApiUrl = readEnvProp("SPLITY_MOBILE_API_URL", "https://splitsy.pethiya.com")
-            buildConfigField("String", "DEFAULT_API_BASE_URL", "\"$defaultApiUrl\"")
+            isMinifyEnabled = false
         }
         release {
-            val releaseApiUrl = readEnvProp("SPLITY_PROD_API_URL", "https://splitsy.pethiya.com")
-            buildConfigField("String", "DEFAULT_API_BASE_URL", "\"$releaseApiUrl\"")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

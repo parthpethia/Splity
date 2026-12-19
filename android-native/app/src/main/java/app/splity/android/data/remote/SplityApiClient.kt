@@ -1,5 +1,6 @@
 package app.splity.android.data.remote
 
+import app.splity.android.BuildConfig
 import app.splity.android.core.SplityLogger
 import app.splity.android.data.local.SessionStore
 import app.splity.android.data.model.AddFriendRequest
@@ -45,6 +46,7 @@ class SplityApiClient(
     }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
     private val refreshMutex = Mutex()
+    private val baseUrl = BuildConfig.PROD_API_BASE_URL.trimEnd('/')
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -173,7 +175,6 @@ class SplityApiClient(
         retried: Boolean = false,
     ): T = withContext(Dispatchers.IO) {
         val token = getValidAccessToken()
-        val baseUrl = sessionStore.getApiBaseUrl()
         val fullUrl = "$baseUrl$path"
 
         val startMs = System.currentTimeMillis()
