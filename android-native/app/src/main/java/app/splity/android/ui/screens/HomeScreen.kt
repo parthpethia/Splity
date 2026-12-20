@@ -1,5 +1,6 @@
 package app.splity.android.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -59,16 +61,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splity.android.core.formatMoney
 import app.splity.android.data.model.AuthenticatedUser
+import app.splity.android.data.model.FriendDto
 import app.splity.android.data.model.GroupSummaryDto
 import app.splity.android.ui.components.BalancePill
 import app.splity.android.ui.components.EmptyStateCard
+import app.splity.android.ui.components.SplitsyLogoMark
+import app.splity.android.ui.components.SplitsySpectrumBar
 import app.splity.android.ui.components.SplityCard
 import app.splity.android.ui.components.TnumText
 import app.splity.android.ui.components.groupTypeIcon
 import app.splity.android.ui.components.groupTypeLabel
-import app.splity.android.ui.theme.EmeraldDeep
 import app.splity.android.ui.theme.LocalSplityColors
-import app.splity.android.ui.theme.TealAccent
+import app.splity.android.ui.theme.SplitsyAmber
+import app.splity.android.ui.theme.SplitsyHeroGradient
 
 private enum class GroupFilter(val label: String) {
     ALL("Active"),
@@ -78,11 +83,21 @@ private enum class GroupFilter(val label: String) {
     ARCHIVED("Archived"),
 }
 
+private data class CurrencyBalanceSummary(
+    val symbol: String,
+    val code: String,
+    var owedToYou: Long = 0L,
+    var youOwe: Long = 0L,
+) {
+    val net: Long get() = owedToYou - youOwe
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     user: AuthenticatedUser?,
     groups: List<GroupSummaryDto>,
+    friends: List<FriendDto> = emptyList(),
     isRefreshing: Boolean,
     error: String?,
     onRefresh: () -> Unit,
@@ -90,6 +105,7 @@ fun HomeScreen(
     onQuickSplit: () -> Unit,
     onCreateGroup: () -> Unit,
     onAddFriend: () -> Unit,
+    onOpenAccount: () -> Unit = {},
     onToggleStar: (GroupSummaryDto) -> Unit,
     onToggleArchive: (GroupSummaryDto) -> Unit,
 ) {
@@ -115,20 +131,46 @@ fun HomeScreen(
         }.sortedByDescending { it.isStarred }
     }
 
-    // Aggregate INR / primary currency summary across active groups
-    val primaryCurrencyGroup = activeGroups.firstOrNull()
-    val primarySymbol = primaryCurrencyGroup?.currency ?: "₹"
-    val primaryCode = primaryCurrencyGroup?.currencyCode ?: "INR"
+    // Aggregate per-currency balances accurately across active groups + unique 1-on-1 direct balances
+    val currencySummaries = remember(activeGroups, friends) {
+        val byCurrency = linkedMapOf<String, CurrencyBalanceSummary>()
+        val seenGroupIds = mutableSetOf<String>()
 
-    val totalOwedToYou = activeGroups
-        .mapNotNull { it.myBalance }
-        .filter { it > 0L }
-        .sum()
-    val totalYouOwe = activeGroups
-        .mapNotNull { it.myBalance }
-        .filter { it < 0L }
-        .sumOf { -it }
+        fun addEntry(symbol: String, code: String?, amount: Long) {
+            if (amount == 0L) return
+            val normCode = code?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: symbol
+            val summary = byCurrency.getOrPut(normCode) {
+                CurrencyBalanceSummary(symbol = symbol, code = normCode)
+            }
+            if (amount > 0L) summary.owedToYou += amount else summary.youOwe += -amount
+        }
+
+        activeGroups.forEach { group ->
+            seenGroupIds.add(group.id)
+            addEntry(group.currency, group.currencyCode, group.myBalance ?: 0L)
+        }
+
+        friends.forEach { friend ->
+            val directId = friend.directGroupId
+            if (directId != null && seenGroupIds.add(directId)) {
+                friend.directBalances.forEach { b ->
+                    addEntry(b.currency, b.currencyCode, b.amount)
+                }
+            }
+        }
+
+        byCurrency.values.toList()
+    }
+
+    val primaryCurrencyGroup = activeGroups.firstOrNull()
+    val primarySummary = currencySummaries.firstOrNull { it.owedToYou > 0L || it.youOwe > 0L }
+    val primarySymbol = primarySummary?.symbol ?: primaryCurrencyGroup?.currency ?: "₹"
+    val primaryCode = primarySummary?.code ?: primaryCurrencyGroup?.currencyCode ?: "INR"
+
+    val totalOwedToYou = primarySummary?.owedToYou ?: 0L
+    val totalYouOwe = primarySummary?.youOwe ?: 0L
     val netBalance = totalOwedToYou - totalYouOwe
+    val extraCurrencies = currencySummaries.filter { it !== primarySummary && (it.owedToYou > 0L || it.youOwe > 0L) }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -144,16 +186,26 @@ fun HomeScreen(
                 val greetingName = user?.fullName?.split(" ")?.firstOrNull()
                     ?: user?.email?.substringBefore("@")
                     ?: "there"
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Hey, $greetingName",
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                    Text(
-                        text = "${activeGroups.size} active group${if (activeGroups.size == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hey, $greetingName",
+                                style = MaterialTheme.typography.headlineMedium,
+                            )
+                            Text(
+                                text = "${activeGroups.size} active group${if (activeGroups.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        SplitsyLogoMark(size = 42.dp, showFrame = true)
+                    }
+                    SplitsySpectrumBar()
                 }
             }
 
@@ -163,7 +215,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Brush.linearGradient(listOf(EmeraldDeep, TealAccent)))
+                        .background(Brush.linearGradient(SplitsyHeroGradient))
                         .padding(20.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -174,7 +226,7 @@ fun HomeScreen(
                                 else -> "Overall balance"
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.88f),
                         )
                         TnumText(
                             text = if (netBalance == 0L) "All settled up" else formatMoney(kotlin.math.abs(netBalance), primarySymbol, primaryCode),
@@ -188,13 +240,13 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.16f),
+                                color = Color.White.copy(alpha = 0.18f),
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         text = "Owed to you",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.8f),
+                                        color = Color.White.copy(alpha = 0.84f),
                                     )
                                     TnumText(
                                         text = formatMoney(totalOwedToYou, primarySymbol, primaryCode),
@@ -206,13 +258,13 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.16f),
+                                color = Color.White.copy(alpha = 0.18f),
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         text = "You owe",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.8f),
+                                        color = Color.White.copy(alpha = 0.84f),
                                     )
                                     TnumText(
                                         text = formatMoney(totalYouOwe, primarySymbol, primaryCode),
@@ -221,6 +273,77 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                        }
+
+                        if (extraCurrencies.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                extraCurrencies.forEach { extra ->
+                                    val prefix = when {
+                                        extra.net > 0L -> "+"
+                                        extra.net < 0L -> "-"
+                                        else -> ""
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color.White.copy(alpha = 0.20f),
+                                    ) {
+                                        Text(
+                                            text = "${extra.code}: $prefix${formatMoney(kotlin.math.abs(extra.net), extra.symbol, extra.code)}",
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // One-time phone setup prompt for existing accounts missing a phone number
+            if (user != null && user.phoneNumber.isNullOrBlank()) {
+                item {
+                    Surface(
+                        onClick = onOpenAccount,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = SplitsyAmber.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, SplitsyAmber.copy(alpha = 0.45f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Phone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Add your phone number",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                )
+                                Text(
+                                    text = "One-time setup so you can also sign in with your mobile number.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "Set up",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                 }

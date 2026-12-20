@@ -6,6 +6,8 @@ import app.splity.android.data.local.SessionStore
 import app.splity.android.data.model.AddFriendRequest
 import app.splity.android.data.model.AddFriendResponse
 import app.splity.android.data.model.ApiErrorResponse
+import app.splity.android.data.model.AuthSession
+import app.splity.android.data.model.AvatarResponse
 import app.splity.android.data.model.BootstrapResponse
 import app.splity.android.data.model.CreateCommentRequest
 import app.splity.android.data.model.CreateCommentResponse
@@ -17,8 +19,12 @@ import app.splity.android.data.model.FriendDetailResponse
 import app.splity.android.data.model.GroupCreateResponse
 import app.splity.android.data.model.GroupScreenResponse
 import app.splity.android.data.model.InviteParticipantRequest
+import app.splity.android.data.model.MobileAuthRequest
+import app.splity.android.data.model.MobileAuthResponse
 import app.splity.android.data.model.PatchGroupRequest
 import app.splity.android.data.model.SendInviteResponse
+import app.splity.android.data.model.UpdateProfileRequest
+import app.splity.android.data.model.UpdateProfileResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +33,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -163,6 +170,127 @@ class SplityApiClient(
     suspend fun getFriendDetail(friendId: String): FriendDetailResponse =
         request("GET", "/api/mobile/friends/$friendId", FriendDetailResponse.serializer())
 
+    suspend fun mobileAuth(body: MobileAuthRequest): AuthOutcome = withContext(Dispatchers.IO) {
+        val fullUrl = "$baseUrl/api/mobile/auth"
+        val jsonBody = json.encodeToString(MobileAuthRequest.serializer(), body)
+        SplityLogger.net("--> POST $fullUrl (${body.action})")
+
+        val req = Request.Builder()
+            .url(fullUrl)
+            .addHeader("Accept", "application/json")
+            .post(jsonBody.toRequestBody(mediaType))
+            .build()
+
+        val response = try {
+            client.newCall(req).execute()
+        } catch (e: Exception) {
+            SplityLogger.e("NET", "POST /api/mobile/auth network error", e)
+            throw IllegalStateException("Cannot reach server at $baseUrl (${e.message ?: "connection error"})")
+        }
+
+        response.use { res ->
+            val raw = res.body?.string().orEmpty()
+            SplityLogger.net("<-- ${res.code} POST /api/mobile/auth")
+            if (!res.isSuccessful) {
+                val msg = runCatching {
+                    val err = json.decodeFromString(ApiErrorResponse.serializer(), raw)
+                    err.error ?: err.message ?: "Authentication failed (${res.code})"
+                }.getOrDefault("Authentication failed (${res.code})")
+                throw IllegalStateException(msg)
+            }
+
+            val parsed = json.decodeFromString(MobileAuthResponse.serializer(), raw)
+            val s = parsed.session
+            if (s != null) {
+                AuthOutcome.Authenticated(
+                    AuthSession(
+                        accessToken = s.accessToken,
+                        refreshToken = s.refreshToken,
+                        expiresAtEpochSec = s.expiresAt,
+                        user = s.user,
+                    ),
+                )
+            } else {
+                AuthOutcome.InfoMessage(
+                    parsed.message ?: "Please check your email inbox to continue.",
+                )
+            }
+        }
+    }
+
+    suspend fun getProfile(): UpdateProfileResponse =
+        request("GET", "/api/mobile/profile", UpdateProfileResponse.serializer())
+
+    suspend fun updateProfile(body: UpdateProfileRequest): UpdateProfileResponse =
+        request(
+            "PATCH",
+            "/api/mobile/profile",
+            UpdateProfileResponse.serializer(),
+            json.encodeToString(UpdateProfileRequest.serializer(), body),
+        )
+
+    suspend fun uploadAvatar(bytes: ByteArray, mimeType: String, fileName: String): AvatarResponse =
+        withContext(Dispatchers.IO) {
+            val token = getValidAccessToken()
+            val fullUrl = "$baseUrl/api/mobile/profile/avatar"
+            val fileMediaType = mimeType.toMediaType()
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart(
+                    "avatar",
+                    fileName,
+                    bytes.toRequestBody(fileMediaType),
+                )
+                .build()
+
+            val req = Request.Builder()
+                .url(fullUrl)
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Accept", "application/json")
+                .post(multipart)
+                .build()
+
+            val response = try {
+                client.newCall(req).execute()
+            } catch (e: Exception) {
+                throw IllegalStateException("Upload failed (${e.message ?: "connection error"})")
+            }
+
+            response.use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (res.code == 401) {
+                    val refreshed = forceRefreshToken()
+                    if (refreshed != null) {
+                        val retryReq = req.newBuilder()
+                            .header("Authorization", "Bearer $refreshed")
+                            .build()
+                        client.newCall(retryReq).execute().use { retryRes ->
+                            val retryRaw = retryRes.body?.string().orEmpty()
+                            if (!retryRes.isSuccessful) {
+                                val msg = runCatching {
+                                    json.decodeFromString(ApiErrorResponse.serializer(), retryRaw).error
+                                }.getOrNull() ?: "Upload failed (${retryRes.code})"
+                                throw IllegalStateException(msg)
+                            }
+                            return@withContext json.decodeFromString(AvatarResponse.serializer(), retryRaw)
+                        }
+                    }
+                    sessionStore.clearSession()
+                    throw UnauthorizedException()
+                }
+                if (!res.isSuccessful) {
+                    val msg = runCatching {
+                        json.decodeFromString(ApiErrorResponse.serializer(), raw).error
+                    }.getOrNull() ?: "Upload failed (${res.code})"
+                    throw IllegalStateException(msg)
+                }
+                json.decodeFromString(AvatarResponse.serializer(), raw)
+            }
+        }
+
+    suspend fun removeAvatar(): AvatarResponse =
+        request("DELETE", "/api/mobile/profile/avatar", AvatarResponse.serializer())
+
     private suspend fun requestUnit(method: String, path: String, jsonBody: String? = null) {
         request(method, path, String.serializer(), jsonBody, ignoreBody = true)
     }
@@ -262,9 +390,17 @@ class SplityApiClient(
         }
         return runCatching {
             val updated = authClient.refreshSession(session.refreshToken)
-            sessionStore.saveSession(updated)
+            val merged = updated.copy(
+                user = updated.user.copy(
+                    fullName = updated.user.fullName ?: session.user.fullName,
+                    avatarUrl = updated.user.avatarUrl ?: session.user.avatarUrl,
+                    upiId = updated.user.upiId ?: session.user.upiId,
+                    phoneNumber = updated.user.phoneNumber ?: session.user.phoneNumber,
+                ),
+            )
+            sessionStore.saveSession(merged)
             SplityLogger.i("AUTH", "Refreshed Supabase access token")
-            updated.accessToken
+            merged.accessToken
         }.onFailure {
             SplityLogger.e("AUTH", "Token refresh failed", it)
         }.getOrNull()

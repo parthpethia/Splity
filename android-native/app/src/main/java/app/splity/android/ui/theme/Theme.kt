@@ -13,15 +13,37 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val EmeraldDeep = Color(0xFF047857)
-val EmeraldBright = Color(0xFF10B981)
-val TealAccent = Color(0xFF0D9488)
-val TealBright = Color(0xFF2DD4BF)
-val PositiveLight = Color(0xFF059669)
-val PositiveDark = Color(0xFF34D399)
-val NegativeLight = Color(0xFFDC2626)
-val NegativeDark = Color(0xFFF87171)
+// Splitsy brand spectrum derived from Splitsy-logo.png
+val SplitsyAmber = Color(0xFFFBBF24)
+val SplitsyOrange = Color(0xFFF97316)
+val SplitsyPink = Color(0xFFEC4899)
+val SplitsyViolet = Color(0xFF5B3DF5)
+val SplitsyVioletBright = Color(0xFF818CF8)
+val SplitsyTeal = Color(0xFF0D9488)
+val SplitsyTealBright = Color(0xFF2DD4BF)
+
+val SplitsyBrandGradient = listOf(SplitsyOrange, SplitsyPink, SplitsyViolet)
+val SplitsyHeroGradient = listOf(SplitsyViolet, SplitsyPink, SplitsyOrange)
+val SplitsySpectrumColors = listOf(
+    SplitsyAmber,
+    SplitsyOrange,
+    SplitsyPink,
+    SplitsyViolet,
+    SplitsyTeal,
+)
+
+// Semantic financial colors
+val PositiveLight = Color(0xFF0D9488)
+val PositiveDark = Color(0xFF2DD4BF)
+val NegativeLight = Color(0xFFE11D48)
+val NegativeDark = Color(0xFFFB7185)
 val AmberWarning = Color(0xFFD97706)
+
+// Legacy aliases kept so older callers keep compiling cleanly
+val EmeraldDeep = SplitsyViolet
+val EmeraldBright = SplitsyVioletBright
+val TealAccent = SplitsyTeal
+val TealBright = SplitsyTealBright
 
 data class SplitySemanticColors(
     val positive: Color,
@@ -34,56 +56,64 @@ data class SplitySemanticColors(
 val LocalSplityColors = staticCompositionLocalOf {
     SplitySemanticColors(
         positive = PositiveLight,
-        positiveContainer = Color(0xFFD1FAE5),
+        positiveContainer = Color(0xFFCCFBF1),
         negative = NegativeLight,
-        negativeContainer = Color(0xFFFEE2E2),
-        subtleBorder = Color(0xFFE2E8F0),
+        negativeContainer = Color(0xFFFFE4E6),
+        subtleBorder = Color(0xFFE5E1F8),
     )
 }
 
 private val LightColorScheme = lightColorScheme(
-    primary = EmeraldDeep,
+    primary = SplitsyViolet,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD1FAE5),
-    onPrimaryContainer = Color(0xFF064E3B),
-    secondary = TealAccent,
+    primaryContainer = Color(0xFFEDE9FE),
+    onPrimaryContainer = Color(0xFF2E1065),
+    secondary = SplitsyPink,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCCFBF1),
-    onSecondaryContainer = Color(0xFF134E4A),
-    background = Color(0xFFF4F8F6),
+    secondaryContainer = Color(0xFFFCE7F3),
+    onSecondaryContainer = Color(0xFF831843),
+    tertiary = SplitsyOrange,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFEDD5),
+    onTertiaryContainer = Color(0xFF7C2D12),
+    background = Color(0xFFF8F7FF),
     onBackground = Color(0xFF0F172A),
     surface = Color.White,
     onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE8F0EC),
+    surfaceVariant = Color(0xFFEFECFE),
     onSurfaceVariant = Color(0xFF475569),
-    surfaceContainerLow = Color(0xFFF9FCFA),
-    surfaceContainer = Color(0xFFF1F6F3),
-    surfaceContainerHigh = Color(0xFFE7EFEA),
+    surfaceContainerLow = Color(0xFFFCFBFF),
+    surfaceContainer = Color(0xFFF3F1FE),
+    surfaceContainerHigh = Color(0xFFEAE6FD),
     outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0),
+    outlineVariant = Color(0xFFE5E1F8),
     error = NegativeLight,
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldBright,
-    onPrimary = Color(0xFF022C22),
-    primaryContainer = Color(0xFF064E3B),
-    onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = TealBright,
-    onSecondary = Color(0xFF042F2E),
-    secondaryContainer = Color(0xFF134E4A),
-    onSecondaryContainer = Color(0xFF99F6E4),
-    background = Color(0xFF090D12),
+    primary = SplitsyVioletBright,
+    onPrimary = Color(0xFF1E1B4B),
+    primaryContainer = Color(0xFF312E81),
+    onPrimaryContainer = Color(0xFFE0E7FF),
+    secondary = Color(0xFFF472B6),
+    onSecondary = Color(0xFF500724),
+    secondaryContainer = Color(0xFF831843),
+    onSecondaryContainer = Color(0xFFFCE7F3),
+    tertiary = Color(0xFFFB923C),
+    onTertiary = Color(0xFF431407),
+    tertiaryContainer = Color(0xFF7C2D12),
+    onTertiaryContainer = Color(0xFFFFEDD5),
+    background = Color(0xFF0B0A14),
     onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF111820),
+    surface = Color(0xFF131122),
     onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1B2430),
+    surfaceVariant = Color(0xFF1D1A33),
     onSurfaceVariant = Color(0xFF94A3B8),
-    surfaceContainerLow = Color(0xFF0F151D),
-    surfaceContainer = Color(0xFF151E28),
-    surfaceContainerHigh = Color(0xFF1E2936),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF1E293B),
+    surfaceContainerLow = Color(0xFF110F1E),
+    surfaceContainer = Color(0xFF19162D),
+    surfaceContainerHigh = Color(0xFF221E3A),
+    outline = Color(0xFF3B355C),
+    outlineVariant = Color(0xFF2B2647),
     error = NegativeDark,
 )
 
@@ -134,18 +164,18 @@ fun SplityTheme(
     val semanticColors = if (darkTheme) {
         SplitySemanticColors(
             positive = PositiveDark,
-            positiveContainer = Color(0xFF064E3B),
+            positiveContainer = Color(0xFF134E4A),
             negative = NegativeDark,
-            negativeContainer = Color(0xFF450A0A),
-            subtleBorder = Color(0xFF1E293B),
+            negativeContainer = Color(0xFF4C0519),
+            subtleBorder = Color(0xFF2B2647),
         )
     } else {
         SplitySemanticColors(
             positive = PositiveLight,
-            positiveContainer = Color(0xFFD1FAE5),
+            positiveContainer = Color(0xFFCCFBF1),
             negative = NegativeLight,
-            negativeContainer = Color(0xFFFEE2E2),
-            subtleBorder = Color(0xFFE2E8F0),
+            negativeContainer = Color(0xFFFFE4E6),
+            subtleBorder = Color(0xFFE5E1F8),
         )
     }
 

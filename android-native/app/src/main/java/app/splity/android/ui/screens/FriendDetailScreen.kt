@@ -1,5 +1,7 @@
 package app.splity.android.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,18 +16,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,19 +48,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splity.android.core.formatIsoDateShort
 import app.splity.android.core.formatMoney
+import app.splity.android.core.todayIsoDate
+import app.splity.android.data.model.CreateExpenseRequest
+import app.splity.android.data.model.ExpenseFormValuesPayload
 import app.splity.android.data.model.FriendDetailsPayloadDto
+import app.splity.android.data.model.PaidForShareInput
 import app.splity.android.data.remote.SplityApiClient
 import app.splity.android.ui.components.AvatarBadge
 import app.splity.android.ui.components.BalancePill
 import app.splity.android.ui.components.EmptyStateCard
 import app.splity.android.ui.components.LoadingScreen
+import app.splity.android.ui.components.SplitsyGradientButton
 import app.splity.android.ui.components.SplityCard
 import app.splity.android.ui.components.TnumText
+import app.splity.android.ui.components.UpiPaymentQrCard
 import app.splity.android.ui.components.groupTypeIcon
 import app.splity.android.ui.theme.LocalSplityColors
 import kotlinx.coroutines.launch
@@ -66,11 +80,15 @@ fun FriendDetailScreen(
     onBack: () -> Unit,
     onOpenGroup: (String) -> Unit,
     onSendInvite: (String) -> Unit,
+    onToast: (String) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var details by remember(friendId) { mutableStateOf<FriendDetailsPayloadDto?>(null) }
     var isLoading by remember(friendId) { mutableStateOf(true) }
     var isRefreshing by remember(friendId) { mutableStateOf(false) }
+    var isMarkingPaid by remember(friendId) { mutableStateOf(false) }
+    var showUpiSheet by remember(friendId) { mutableStateOf(false) }
     var error by remember(friendId) { mutableStateOf<String?>(null) }
 
     fun load(refresh: Boolean = false) {
@@ -141,6 +159,10 @@ fun FriendDetailScreen(
         val directGroup = payload.directGroup
         val semantic = LocalSplityColors.current
         val sharedTransactions = payload.sharedGroups.flatMap { it.expenses }
+        val resolvedUpiId = friend.upiId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: friend.friendUserId?.let { payload.participantProfiles[it]?.upiId }
+        val owedDirectMinor = if (payload.directBalance < 0L) (-payload.directBalance).toInt() else 0
+        val primaryOwedBalance = payload.totalBalances.firstOrNull { it.amount < 0L }
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -162,7 +184,11 @@ fun FriendDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                AvatarBadge(name = friend.name, size = 50.dp)
+                                AvatarBadge(
+                                    name = friend.name,
+                                    size = 54.dp,
+                                    avatarUrl = friend.avatarUrl,
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(friend.name, style = MaterialTheme.typography.titleLarge)
                                     if (!friend.email.isNullOrBlank()) {
@@ -207,7 +233,17 @@ fun FriendDetailScreen(
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.size(6.dp))
-                                        Text("1-on-1 Split / Settle")
+                                        Text("1-on-1 Split", maxLines = 1)
+                                    }
+                                }
+                                if (!resolvedUpiId.isNullOrBlank()) {
+                                    OutlinedButton(
+                                        onClick = { showUpiSheet = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text(if (primaryOwedBalance != null) "Pay UPI QR" else "UPI QR", maxLines = 1)
                                     }
                                 }
                                 if (!friend.email.isNullOrBlank() && friend.friendUserId == null) {
@@ -373,6 +409,108 @@ fun FriendDetailScreen(
                                 TnumText(
                                     text = formatMoney(exp.amount, directGroup.currency, directGroup.currencyCode),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showUpiSheet) {
+                val qrAmountMinor = when {
+                    owedDirectMinor > 0 -> owedDirectMinor
+                    primaryOwedBalance != null -> (-primaryOwedBalance.amount).toInt()
+                    else -> null
+                }
+                val qrCurrencySymbol = directGroup?.currency ?: primaryOwedBalance?.currency ?: "₹"
+                val qrCurrencyCode = directGroup?.currencyCode ?: primaryOwedBalance?.currencyCode ?: "INR"
+
+                ModalBottomSheet(onDismissRequest = { showUpiSheet = false }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Pay ${friend.name}", style = MaterialTheme.typography.titleLarge)
+                        UpiPaymentQrCard(
+                            payeeName = friend.name,
+                            upiId = resolvedUpiId,
+                            amountMinor = qrAmountMinor,
+                            currencySymbol = qrCurrencySymbol,
+                            currencyCode = qrCurrencyCode,
+                            note = "Splitsy payment to ${friend.name}",
+                            onCopyUpi = { onToast("Copied UPI ID: $it") },
+                            onOpenUpiApp = { uriString ->
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString))
+                                val launched = runCatching {
+                                    context.startActivity(Intent.createChooser(intent, "Pay via UPI"))
+                                    true
+                                }.getOrDefault(false)
+                                if (!launched) {
+                                    onToast("No UPI app found on this device.")
+                                }
+                            },
+                        )
+
+                        if (directGroup != null && payload.directBalance < 0L) {
+                            val myPid = directGroup.participants.firstOrNull {
+                                it.userId == friend.userId
+                            }?.id ?: directGroup.participants.firstOrNull {
+                                it.userId != friend.friendUserId
+                            }?.id
+                            val friendPid = directGroup.participants.firstOrNull {
+                                it.id != myPid
+                            }?.id
+
+                            if (myPid != null && friendPid != null) {
+                                SplitsyGradientButton(
+                                    text = "I've Paid — Mark 1-on-1 Paid",
+                                    icon = Icons.Rounded.Check,
+                                    isLoading = isMarkingPaid,
+                                    onClick = {
+                                        scope.launch {
+                                            isMarkingPaid = true
+                                            runCatching {
+                                                apiClient.createExpense(
+                                                    directGroup.id,
+                                                    CreateExpenseRequest(
+                                                        participantId = myPid,
+                                                        expenseFormValues = ExpenseFormValuesPayload(
+                                                            expenseDate = todayIsoDate(),
+                                                            title = "Settlement",
+                                                            category = 1,
+                                                            amount = -payload.directBalance,
+                                                            paidBy = myPid,
+                                                            paidFor = listOf(
+                                                                PaidForShareInput(
+                                                                    participant = friendPid,
+                                                                    shares = 1,
+                                                                ),
+                                                            ),
+                                                            splitMode = "EVENLY",
+                                                            saveDefaultSplittingOptions = false,
+                                                            isReimbursement = true,
+                                                            notes = "Paid via UPI",
+                                                        ),
+                                                    ),
+                                                )
+                                            }
+                                                .onSuccess {
+                                                    isMarkingPaid = false
+                                                    showUpiSheet = false
+                                                    onToast("Payment marked as paid!")
+                                                    load(refresh = true)
+                                                }
+                                                .onFailure { err ->
+                                                    isMarkingPaid = false
+                                                    onToast(err.message ?: "Failed to record payment")
+                                                }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }

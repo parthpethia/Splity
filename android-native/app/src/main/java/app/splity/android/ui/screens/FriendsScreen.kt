@@ -51,6 +51,7 @@ import app.splity.android.data.model.FriendDto
 import app.splity.android.ui.components.AvatarBadge
 import app.splity.android.ui.components.BalancePill
 import app.splity.android.ui.components.EmptyStateCard
+import app.splity.android.ui.components.SplitsySpectrumBar
 import app.splity.android.ui.components.SplityCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,27 +90,30 @@ fun FriendsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text("Friends", style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            text = "${friends.size} friend${if (friends.size == 1) "" else "s"} across all groups",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Button(
-                        onClick = onOpenAddSheet,
-                        shape = RoundedCornerShape(14.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Add")
+                        Column {
+                            Text("Friends", style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                text = "${friends.size} friend${if (friends.size == 1) "" else "s"} across all groups",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Button(
+                            onClick = onOpenAddSheet,
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Add")
+                        }
                     }
+                    SplitsySpectrumBar()
                 }
             }
 
@@ -191,7 +195,11 @@ private fun FriendCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AvatarBadge(name = friend.name, size = 44.dp)
+                AvatarBadge(
+                    name = friend.name,
+                    size = 44.dp,
+                    avatarUrl = friend.avatarUrl,
+                )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -210,6 +218,19 @@ private fun FriendCard(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
                             )
+                        }
+                        if (!friend.upiId.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "UPI",
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
                         }
                     }
                     if (!friend.email.isNullOrBlank()) {

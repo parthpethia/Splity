@@ -8,6 +8,19 @@ data class AuthenticatedUser(
     val id: String,
     val email: String? = null,
     val fullName: String? = null,
+    val avatarUrl: String? = null,
+    val upiId: String? = null,
+    val phoneNumber: String? = null,
+)
+
+@Serializable
+data class ParticipantProfileDto(
+    val userId: String,
+    val fullName: String? = null,
+    val email: String? = null,
+    val avatarUrl: String? = null,
+    val upiId: String? = null,
+    val phoneNumber: String? = null,
 )
 
 @Serializable
@@ -179,9 +192,12 @@ data class FriendDto(
     val friendUserId: String? = null,
     val name: String,
     val email: String? = null,
+    val avatarUrl: String? = null,
+    val upiId: String? = null,
     val directGroupId: String? = null,
     val createdAt: String = "",
     val balances: List<FriendBalanceDto> = emptyList(),
+    val directBalances: List<FriendBalanceDto> = emptyList(),
 )
 
 @Serializable
@@ -220,6 +236,7 @@ data class FriendDetailsPayloadDto(
     val directBalance: Long = 0,
     val totalBalances: List<FriendBalanceDto> = emptyList(),
     val sharedGroups: List<SharedFriendGroupDto> = emptyList(),
+    val participantProfiles: Map<String, ParticipantProfileDto> = emptyMap(),
 )
 
 @Serializable
@@ -312,6 +329,7 @@ data class BootstrapResponse(
 @Serializable
 data class GroupScreenResponse(
     val group: GroupRecordDto,
+    val participantProfiles: Map<String, ParticipantProfileDto> = emptyMap(),
     val isAdmin: Boolean = false,
     val adminUserId: String? = null,
     val myParticipantId: String? = null,
@@ -437,4 +455,47 @@ data class ApiErrorResponse(
     val message: String? = null,
     @SerialName("error_description") val errorDescription: String? = null,
     val msg: String? = null,
+)
+
+@Serializable
+data class MobileAuthRequest(
+    val action: String,
+    val identifier: String? = null,
+    val email: String? = null,
+    val fullName: String? = null,
+    val phoneNumber: String? = null,
+    val password: String? = null,
+)
+
+@Serializable
+data class MobileAuthSessionDto(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAt: Long = 0,
+    val user: AuthenticatedUser,
+)
+
+@Serializable
+data class MobileAuthResponse(
+    val session: MobileAuthSessionDto? = null,
+    val message: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class UpdateProfileRequest(
+    val fullName: String,
+    val upiId: String? = null,
+    val phoneNumber: String? = null,
+)
+
+@Serializable
+data class UpdateProfileResponse(
+    val message: String? = null,
+    val user: AuthenticatedUser,
+)
+
+@Serializable
+data class AvatarResponse(
+    val avatarUrl: String? = null,
 )

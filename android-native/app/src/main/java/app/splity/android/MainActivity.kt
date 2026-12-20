@@ -126,9 +126,9 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     isBusy = uiState.isAuthBusy,
                     error = uiState.authError,
                     infoMessage = uiState.authInfo,
-                    onSignIn = { email, pwd -> mainVm.signIn(email, pwd) },
-                    onSignUp = { name, email, pwd -> mainVm.signUp(name, email, pwd) },
-                    onMagicLink = { email -> mainVm.sendMagicLink(email) },
+                    onSignIn = { identifier, pwd -> mainVm.signIn(identifier, pwd) },
+                    onSignUp = { name, email, phone, pwd -> mainVm.signUp(name, email, phone, pwd) },
+                    onMagicLink = { identifier -> mainVm.sendMagicLink(identifier) },
                     onClearFeedback = { mainVm.clearAuthFeedback() },
                 )
             }
@@ -214,6 +214,7 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     HomeScreen(
                         user = session?.user,
                         groups = uiState.groups,
+                        friends = uiState.friends,
                         isRefreshing = uiState.isRefreshing,
                         error = uiState.dataError,
                         onRefresh = { mainVm.loadBootstrap() },
@@ -229,6 +230,13 @@ private fun SplityRoot(mainVm: MainViewModel) {
                         onAddFriend = {
                             showAddFriendSheet = true
                             navController.navigate(BottomTab.FRIENDS.route)
+                        },
+                        onOpenAccount = {
+                            navController.navigate(BottomTab.ACCOUNT.route) {
+                                popUpTo("groups") { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         },
                         onToggleStar = { g -> mainVm.toggleStarGroup(g.id, g.isStarred) },
                         onToggleArchive = { g -> mainVm.toggleArchiveGroup(g.id, g.isArchived) },
@@ -267,6 +275,7 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     },
                     onOpenGroup = { groupId -> navController.navigate("group/$groupId") },
                     onSendInvite = { fid -> mainVm.sendFriendInvite(fid) },
+                    onToast = { mainVm.showToast(it) },
                 )
             }
 
@@ -286,7 +295,13 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     AccountScreen(
                         user = session?.user,
                         themeMode = themeMode,
+                        isProfileSaving = uiState.isProfileSaving,
+                        isAvatarBusy = uiState.isAvatarBusy,
                         onThemeChange = { mainVm.setThemeMode(it) },
+                        onSaveProfile = { name, upi, phone -> mainVm.updateProfile(name, upi, phone) },
+                        onUploadAvatar = { bytes, mime, fileName -> mainVm.uploadAvatar(bytes, mime, fileName) },
+                        onRemoveAvatar = { mainVm.removeAvatar() },
+                        onShowMessage = { msg -> mainVm.showToast(msg) },
                         onSignOut = { mainVm.signOut() },
                     )
                 }

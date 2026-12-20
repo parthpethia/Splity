@@ -76,8 +76,10 @@ import androidx.compose.ui.unit.dp
 import app.splity.android.BuildConfig
 import app.splity.android.core.formatIsoDateShort
 import app.splity.android.core.formatMoney
+import app.splity.android.core.isValidUpiId
 import app.splity.android.core.majorStringToMinor
 import app.splity.android.core.minorToMajorString
+import app.splity.android.core.normalizeUpiId
 import app.splity.android.data.model.ExpenseDto
 import app.splity.android.data.model.GroupScreenResponse
 import app.splity.android.data.model.ParticipantDto
@@ -86,8 +88,11 @@ import app.splity.android.ui.components.AvatarBadge
 import app.splity.android.ui.components.BalancePill
 import app.splity.android.ui.components.EmptyStateCard
 import app.splity.android.ui.components.LoadingScreen
+import app.splity.android.ui.components.SplitsyGradientButton
+import app.splity.android.ui.components.SplitsySpectrumBar
 import app.splity.android.ui.components.SplityCard
 import app.splity.android.ui.components.TnumText
+import app.splity.android.ui.components.UpiPaymentQrCard
 import app.splity.android.ui.components.categoryIcon
 import app.splity.android.ui.theme.LocalSplityColors
 import java.util.Locale
@@ -437,8 +442,20 @@ fun GroupDetailScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 modifier = Modifier.weight(1f),
                                             ) {
+                                                val fromP = group.participants.find { it.id == r.from }
+                                                val toP = group.participants.find { it.id == r.to }
+                                                AvatarBadge(
+                                                    name = fromName,
+                                                    size = 24.dp,
+                                                    avatarUrl = fromP?.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                                )
                                                 Text(fromName, style = MaterialTheme.typography.titleMedium)
                                                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "owes", modifier = Modifier.size(16.dp))
+                                                AvatarBadge(
+                                                    name = toName,
+                                                    size = 24.dp,
+                                                    avatarUrl = toP?.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                                )
                                                 Text(toName, style = MaterialTheme.typography.titleMedium)
                                             }
                                             TnumText(
@@ -530,7 +547,11 @@ fun GroupDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        AvatarBadge(name = p.name, size = 36.dp)
+                                        AvatarBadge(
+                                            name = p.name,
+                                            size = 38.dp,
+                                            avatarUrl = p.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                        )
                                         Text(
                                             text = if (p.id == myParticipantId) "${p.name} (You)" else p.name,
                                             style = MaterialTheme.typography.titleMedium,
@@ -755,24 +776,35 @@ fun GroupDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = buildString {
-                                    append(p.name)
-                                    if (p.id == data.myParticipantId) append(" (You)")
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AvatarBadge(
+                                name = p.name,
+                                size = 34.dp,
+                                avatarUrl = p.userId?.let { data.participantProfiles[it]?.avatarUrl },
                             )
-                            Text(
-                                text = when {
-                                    memberIsAdmin -> "Group Admin"
-                                    isLinked -> "On Splitsy"
-                                    !p.email.isNullOrBlank() -> "${p.email} · Invite pending"
-                                    else -> "Not linked yet"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = buildString {
+                                        append(p.name)
+                                        if (p.id == data.myParticipantId) append(" (You)")
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = when {
+                                        memberIsAdmin -> "Group Admin"
+                                        isLinked -> "On Splitsy"
+                                        !p.email.isNullOrBlank() -> "${p.email} · Invite pending"
+                                        else -> "Not linked yet"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         if (isAdmin && !isLinked && !p.email.isNullOrBlank()) {
                             OutlinedButton(
@@ -823,78 +855,90 @@ fun GroupDetailScreen(
     val target = settleTarget
     if (target != null && data != null) {
         val group = data.group
-        val fromName = group.participants.find { it.id == target.from }?.name ?: "Member"
+        val fromParticipant = group.participants.find { it.id == target.from }
+        val fromName = fromParticipant?.name ?: "Member"
         val toParticipant = group.participants.find { it.id == target.to }
         val toName = toParticipant?.name ?: "Member"
+        val profileUpi = toParticipant?.userId?.let { data.participantProfiles[it]?.upiId }
         val upiKey = toParticipant?.email ?: toName
-        var upiId by remember(target) {
-            mutableStateOf(savedUpiMap[upiKey.lowercase()] ?: "")
+        var upiId by remember(target, profileUpi) {
+            mutableStateOf(profileUpi ?: savedUpiMap[upiKey.lowercase()] ?: "")
         }
         var note by remember(target) { mutableStateOf("Paid via UPI") }
+        val normalizedUpi = normalizeUpiId(upiId)
+        val hasValidUpi = normalizedUpi != null && isValidUpiId(normalizedUpi)
 
         ModalBottomSheet(onDismissRequest = { settleTarget = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Settle Up", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = "$fromName pays $toName ${formatMoney(target.amount, group.currency, group.currencyCode)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AvatarBadge(
+                        name = toName,
+                        size = 44.dp,
+                        avatarUrl = toParticipant?.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                    )
+                    Column {
+                        Text("Settle Up", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = "$fromName pays $toName ${formatMoney(target.amount, group.currency, group.currencyCode)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
+                UpiPaymentQrCard(
+                    payeeName = toName,
+                    upiId = if (hasValidUpi) normalizedUpi else profileUpi,
+                    amountMinor = target.amount.toInt(),
+                    currencySymbol = group.currency,
+                    currencyCode = group.currencyCode ?: "INR",
+                    note = "Splitsy: ${group.name}",
+                    onCopyUpi = { onToast("Copied UPI ID: $it") },
+                    onOpenUpiApp = { uriString ->
+                        val clean = normalizedUpi ?: return@UpiPaymentQrCard
+                        onSaveUpiId(upiKey, clean)
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString))
+                        val launched = runCatching {
+                            context.startActivity(Intent.createChooser(intent, "Pay via UPI"))
+                            true
+                        }.getOrDefault(false)
+                        if (!launched) {
+                            onToast("No UPI app found on this device.")
+                        }
+                    },
                 )
 
                 OutlinedTextField(
                     value = upiId,
                     onValueChange = { upiId = it },
-                    label = { Text("$toName's UPI ID (e.g. name@okaxis)") },
+                    label = {
+                        Text(
+                            if (!profileUpi.isNullOrBlank()) {
+                                "$toName's saved UPI ID"
+                            } else {
+                                "$toName's UPI ID (e.g. name@okaxis)"
+                            },
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                 )
 
-                Button(
-                    onClick = {
-                        val cleanedUpi = upiId.trim()
-                        if (cleanedUpi.contains("@")) {
-                            onSaveUpiId(upiKey, cleanedUpi)
-                            val majorAmount = minorToMajorString(target.amount, group.currencyCode)
-                            val uri = Uri.Builder()
-                                .scheme("upi")
-                                .authority("pay")
-                                .appendQueryParameter("pa", cleanedUpi)
-                                .appendQueryParameter("pn", toName)
-                                .appendQueryParameter("am", majorAmount)
-                                .appendQueryParameter("cu", group.currencyCode ?: "INR")
-                                .appendQueryParameter("tn", "Splitsy: ${group.name}")
-                                .build()
-                            val intent = Intent(Intent.ACTION_VIEW, uri)
-                            val launched = runCatching {
-                                context.startActivity(Intent.createChooser(intent, "Pay via UPI"))
-                                true
-                            }.getOrDefault(false)
-                            if (!launched) {
-                                onToast("No UPI app found on this device.")
-                            }
-                        } else {
-                            onToast("Enter a valid UPI ID like name@okicici")
-                        }
-                    },
-                    enabled = upiId.contains("@"),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Rounded.CurrencyRupee, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Open UPI App (GPay / PhonePe / Paytm)")
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Paid via UPI", "Cash", "Bank Transfer").forEach { preset ->
                         FilterChip(
                             selected = note == preset,
@@ -904,20 +948,18 @@ fun GroupDetailScreen(
                     }
                 }
 
-                OutlinedButton(
+                SplitsyGradientButton(
+                    text = "I've Paid — Mark as Paid",
+                    icon = Icons.Rounded.Check,
                     onClick = {
+                        if (normalizedUpi != null && isValidUpiId(normalizedUpi)) {
+                            onSaveUpiId(upiKey, normalizedUpi)
+                        }
                         onRecordSettlement(target.from, target.to, target.amount, note)
                         settleTarget = null
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Record Settlement in Splitsy")
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -936,9 +978,14 @@ fun GroupDetailScreen(
         var note by remember { mutableStateOf("Paid via UPI") }
 
         ModalBottomSheet(onDismissRequest = { showCustomSettle = false }) {
+            val selectedToParticipant = participants.find { it.id == toId }
+            val customPayeeUpi = selectedToParticipant?.userId?.let { data.participantProfiles[it]?.upiId }
+            val customMinor = majorStringToMinor(amountStr, group.currencyCode)?.toInt()
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -971,6 +1018,27 @@ fun GroupDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                 )
+                if (!customPayeeUpi.isNullOrBlank()) {
+                    UpiPaymentQrCard(
+                        payeeName = selectedToParticipant?.name ?: "Member",
+                        upiId = customPayeeUpi,
+                        amountMinor = customMinor,
+                        currencySymbol = group.currency,
+                        currencyCode = group.currencyCode ?: "INR",
+                        note = "Splitsy: ${group.name}",
+                        onCopyUpi = { onToast("Copied UPI ID: $it") },
+                        onOpenUpiApp = { uriString ->
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString))
+                            val launched = runCatching {
+                                context.startActivity(Intent.createChooser(intent, "Pay via UPI"))
+                                true
+                            }.getOrDefault(false)
+                            if (!launched) {
+                                onToast("No UPI app found on this device.")
+                            }
+                        },
+                    )
+                }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },

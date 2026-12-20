@@ -26,6 +26,9 @@ class SessionStore(private val context: Context) {
         val USER_ID = stringPreferencesKey("user_id")
         val USER_EMAIL = stringPreferencesKey("user_email")
         val USER_FULL_NAME = stringPreferencesKey("user_full_name")
+        val USER_AVATAR_URL = stringPreferencesKey("user_avatar_url")
+        val USER_UPI_ID = stringPreferencesKey("user_upi_id")
+        val USER_PHONE_NUMBER = stringPreferencesKey("user_phone_number")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SAVED_UPI_MAP = stringPreferencesKey("saved_upi_map")
     }
@@ -44,6 +47,9 @@ class SessionStore(private val context: Context) {
                 id = userId,
                 email = prefs[Keys.USER_EMAIL],
                 fullName = prefs[Keys.USER_FULL_NAME],
+                avatarUrl = prefs[Keys.USER_AVATAR_URL],
+                upiId = prefs[Keys.USER_UPI_ID],
+                phoneNumber = prefs[Keys.USER_PHONE_NUMBER],
             ),
         )
     }
@@ -75,6 +81,32 @@ class SessionStore(private val context: Context) {
             } else {
                 prefs.remove(Keys.USER_FULL_NAME)
             }
+            if (session.user.avatarUrl != null) {
+                prefs[Keys.USER_AVATAR_URL] = session.user.avatarUrl
+            } else {
+                prefs.remove(Keys.USER_AVATAR_URL)
+            }
+            if (session.user.upiId != null) {
+                prefs[Keys.USER_UPI_ID] = session.user.upiId
+            } else {
+                prefs.remove(Keys.USER_UPI_ID)
+            }
+            if (session.user.phoneNumber != null) {
+                prefs[Keys.USER_PHONE_NUMBER] = session.user.phoneNumber
+            } else {
+                prefs.remove(Keys.USER_PHONE_NUMBER)
+            }
+        }
+    }
+
+    suspend fun updateUser(user: AuthenticatedUser) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.USER_ID] = user.id
+            if (user.email != null) prefs[Keys.USER_EMAIL] = user.email else prefs.remove(Keys.USER_EMAIL)
+            if (user.fullName != null) prefs[Keys.USER_FULL_NAME] = user.fullName else prefs.remove(Keys.USER_FULL_NAME)
+            if (user.avatarUrl != null) prefs[Keys.USER_AVATAR_URL] = user.avatarUrl else prefs.remove(Keys.USER_AVATAR_URL)
+            if (user.upiId != null) prefs[Keys.USER_UPI_ID] = user.upiId else prefs.remove(Keys.USER_UPI_ID)
+            if (user.phoneNumber != null) prefs[Keys.USER_PHONE_NUMBER] = user.phoneNumber else prefs.remove(Keys.USER_PHONE_NUMBER)
         }
     }
 
@@ -86,6 +118,9 @@ class SessionStore(private val context: Context) {
             prefs.remove(Keys.USER_ID)
             prefs.remove(Keys.USER_EMAIL)
             prefs.remove(Keys.USER_FULL_NAME)
+            prefs.remove(Keys.USER_AVATAR_URL)
+            prefs.remove(Keys.USER_UPI_ID)
+            prefs.remove(Keys.USER_PHONE_NUMBER)
         }
     }
 

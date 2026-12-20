@@ -4,6 +4,7 @@ import { getSupabaseConfig } from './config'
 
 const PROTECTED_PAGE_PREFIXES = ['/groups', '/friends', '/account']
 const PROTECTED_API_PREFIXES = ['/api/trpc', '/api/s3-upload', '/api/mobile']
+const PUBLIC_API_PREFIXES = ['/api/mobile/auth']
 const AUTH_PAGE_PATHS = ['/login', '/signup']
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
@@ -15,7 +16,9 @@ function matchesPrefix(pathname: string, prefixes: string[]): boolean {
 export async function updateSession(request: NextRequest) {
   const { pathname, search } = request.nextUrl
   const isProtectedPage = matchesPrefix(pathname, PROTECTED_PAGE_PREFIXES)
-  const isProtectedApi = matchesPrefix(pathname, PROTECTED_API_PREFIXES)
+  const isProtectedApi =
+    matchesPrefix(pathname, PROTECTED_API_PREFIXES) &&
+    !matchesPrefix(pathname, PUBLIC_API_PREFIXES)
   const isAuthPage = AUTH_PAGE_PATHS.includes(pathname)
 
   const { url, publishableKey, isConfigured } = getSupabaseConfig()

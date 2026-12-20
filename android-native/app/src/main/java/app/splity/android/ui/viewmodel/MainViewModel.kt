@@ -13,6 +13,8 @@ import app.splity.android.data.model.CreateGroupParticipantInput
 import app.splity.android.data.model.CreateGroupRequest
 import app.splity.android.data.model.FriendDto
 import app.splity.android.data.model.GroupSummaryDto
+import app.splity.android.data.model.MobileAuthRequest
+import app.splity.android.data.model.UpdateProfileRequest
 import app.splity.android.data.remote.AuthOutcome
 import app.splity.android.data.remote.SplityApiClient
 import app.splity.android.data.remote.SupabaseAuthClient
@@ -29,6 +31,8 @@ data class MainUiState(
     val isBootstrapping: Boolean = false,
     val isRefreshing: Boolean = false,
     val isAuthBusy: Boolean = false,
+    val isProfileSaving: Boolean = false,
+    val isAvatarBusy: Boolean = false,
     val authError: String? = null,
     val authInfo: String? = null,
     val dataError: String? = null,
@@ -84,10 +88,18 @@ class MainViewModel(
         _uiState.value = _uiState.value.copy(toastMessage = message)
     }
 
-    fun signIn(email: String, password: String) {
+    fun signIn(identifier: String, password: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isAuthBusy = true, authError = null, authInfo = null)
-            runCatching { authClient.signInWithPassword(email, password) }
+            runCatching {
+                apiClient.mobileAuth(
+                    MobileAuthRequest(
+                        action = "sign_in",
+                        identifier = identifier.trim(),
+                        password = password,
+                    ),
+                )
+            }
                 .onSuccess { outcome ->
                     when (outcome) {
                         is AuthOutcome.Authenticated -> {
@@ -109,10 +121,20 @@ class MainViewModel(
         }
     }
 
-    fun signUp(fullName: String, email: String, password: String) {
+    fun signUp(fullName: String, email: String, phoneNumber: String, password: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isAuthBusy = true, authError = null, authInfo = null)
-            runCatching { authClient.signUp(fullName, email, password) }
+            runCatching {
+                apiClient.mobileAuth(
+                    MobileAuthRequest(
+                        action = "sign_up",
+                        fullName = fullName.trim(),
+                        email = email.trim(),
+                        phoneNumber = phoneNumber.trim(),
+                        password = password,
+                    ),
+                )
+            }
                 .onSuccess { outcome ->
                     when (outcome) {
                         is AuthOutcome.Authenticated -> {
@@ -134,10 +156,21 @@ class MainViewModel(
         }
     }
 
-    fun sendMagicLink(email: String) {
+    fun sendMagicLink(identifier: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isAuthBusy = true, authError = null, authInfo = null)
-            runCatching { authClient.sendMagicLink(email) }
+            runCatching {
+                val res = apiClient.mobileAuth(
+                    MobileAuthRequest(
+                        action = "magic_link",
+                        identifier = identifier.trim(),
+                    ),
+                )
+                when (res) {
+                    is AuthOutcome.InfoMessage -> res.message
+                    is AuthOutcome.Authenticated -> "Signed in!"
+                }
+            }
                 .onSuccess { msg ->
                     _uiState.value = _uiState.value.copy(isAuthBusy = false, authInfo = msg)
                 }
@@ -169,6 +202,7 @@ class MainViewModel(
             )
             runCatching { apiClient.bootstrap() }
                 .onSuccess { data ->
+                    sessionStore.updateUser(data.user)
                     _uiState.value = _uiState.value.copy(
                         isBootstrapping = false,
                         isRefreshing = false,
@@ -318,6 +352,77 @@ class MainViewModel(
     fun saveUpiId(recipientKey: String, upiId: String) {
         viewModelScope.launch {
             sessionStore.saveUpiId(recipientKey, upiId)
+        }
+    }
+
+    fun updateProfile(
+        fullName: String,
+        upiId: String?,
+        phoneNumber: String?,
+        onDone: (() -> Unit)? = null,
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isProfileSaving = true)
+            runCatching {
+                apiClient.updateProfile(
+                    UpdateProfileRequest(
+                        fullName = fullName.trim(),
+                        upiId = upiId?.trim()?.ifEmpty { null },
+                        phoneNumber = phoneNumber?.trim()?.ifEmpty { null },
+                    ),
+                )
+            }
+                .onSuccess { res ->
+                    sessionStore.updateUser(res.user)
+                    _uiState.value = _uiState.value.copy(isProfileSaving = false)
+                    showToast(res.message ?: "Profile saved!")
+                    loadBootstrap()
+                    onDone?.invoke()
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isProfileSaving = false)
+                    showToast(err.message ?: "Failed to save profile")
+                }
+        }
+    }
+
+    fun uploadAvatar(bytes: ByteArray, mimeType: String, fileName: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isAvatarBusy = true)
+            runCatching { apiClient.uploadAvatar(bytes, mimeType, fileName) }
+                .onSuccess { res ->
+                    val currentUser = session.value?.user
+                    if (currentUser != null) {
+                        sessionStore.updateUser(currentUser.copy(avatarUrl = res.avatarUrl))
+                    }
+                    _uiState.value = _uiState.value.copy(isAvatarBusy = false)
+                    showToast("Profile picture updated!")
+                    loadBootstrap()
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isAvatarBusy = false)
+                    showToast(err.message ?: "Could not upload picture")
+                }
+        }
+    }
+
+    fun removeAvatar() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isAvatarBusy = true)
+            runCatching { apiClient.removeAvatar() }
+                .onSuccess {
+                    val currentUser = session.value?.user
+                    if (currentUser != null) {
+                        sessionStore.updateUser(currentUser.copy(avatarUrl = null))
+                    }
+                    _uiState.value = _uiState.value.copy(isAvatarBusy = false)
+                    showToast("Profile picture removed")
+                    loadBootstrap()
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isAvatarBusy = false)
+                    showToast(err.message ?: "Could not remove picture")
+                }
         }
     }
 
