@@ -123,7 +123,10 @@ const getDefaultSplittingOptions = (
   ) as SplittingOptions
 
   if (parsedDefaultSplitMode.paidFor === null) {
-    parsedDefaultSplitMode.paidFor = defaultValue.paidFor
+    parsedDefaultSplitMode.paidFor = group.participants.map(({ id }) => ({
+      participant: id,
+      shares: 100,
+    }))
   }
 
   // if there is a participant in the default options that does not exist anymore,
@@ -280,7 +283,7 @@ export function ExpenseForm({
                 : undefined,
             ],
             isReimbursement: true,
-            splitMode: defaultSplittingOptions.splitMode,
+            splitMode: SplitMode.EVENLY,
             saveDefaultSplittingOptions: false,
             documents: [],
             notes: '',

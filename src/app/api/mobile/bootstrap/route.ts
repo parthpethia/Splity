@@ -1,6 +1,7 @@
 import {
   getAllUserActivities,
   getCategories,
+  getProfilesByUserIds,
   getUserDashboardGroups,
   linkUserInvitesByEmail,
   listFriends,
@@ -20,15 +21,23 @@ export async function GET() {
       })
     }
 
-    const [groups, friends, categories, activities] = await Promise.all([
+    const [groups, friends, categories, activities, profileMap] = await Promise.all([
       getUserDashboardGroups(user.id),
       listFriends(user.id),
       getCategories(),
       getAllUserActivities(user.id, { offset: 0, length: 40 }),
+      getProfilesByUserIds([user.id]),
     ])
+    const myProfile = profileMap.get(user.id)
 
     return NextResponse.json({
-      user,
+      user: {
+        ...user,
+        fullName: myProfile?.fullName ?? user.fullName,
+        avatarUrl: myProfile?.avatarUrl ?? null,
+        upiId: myProfile?.upiId ?? null,
+        phoneNumber: myProfile?.phoneNumber ?? null,
+      },
       groups,
       friends,
       categories,

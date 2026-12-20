@@ -355,7 +355,7 @@ export function GroupForm({
                         {isAdminMember && (
                           <Badge
                             variant="secondary"
-                            className="gap-1 text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            className="gap-1 text-[11px] bg-violet-500/15 text-violet-700 dark:text-violet-300"
                           >
                             <ShieldCheck className="h-3 w-3" />
                             Admin

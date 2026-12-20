@@ -55,11 +55,11 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
             <Link
               href={href}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-all',
+                'flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-all duration-200 active:scale-90',
                 primary
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
+                  ? 'splitsy-btn-gradient text-white shadow-md'
                   : active
-                    ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
+                    ? 'text-primary bg-primary/12 font-semibold'
                     : 'text-muted-foreground hover:text-foreground',
               )}
             >

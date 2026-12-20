@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, UserPlus } from 'lucide-react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useActionState } from 'react'
 import { signupAction, type SignupActionState } from './actions'
@@ -32,8 +33,16 @@ export function SignupForm({
   )
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-1">
+    <Card className="w-full max-w-md splity-glass splity-glow rounded-3xl overflow-hidden border-violet-500/20 animate-pop-in">
+      <div className="h-1.5 w-full splitsy-spectrum-bar" />
+      <CardHeader className="space-y-2 text-center items-center">
+        <Image
+          src="/splitsy-logo.png"
+          alt="Splitsy"
+          width={52}
+          height={52}
+          className="h-12 w-12 object-contain"
+        />
         <CardTitle className="text-2xl font-bold">
           Create your free Splitsy account
         </CardTitle>
@@ -80,6 +89,20 @@ export function SignupForm({
             />
           </div>
           <div className="space-y-2">
+            <Label htmlFor="phoneNumber">Phone Number *</Label>
+            <Input
+              id="phoneNumber"
+              name="phoneNumber"
+              type="tel"
+              placeholder="+91 98765 43210"
+              autoComplete="tel"
+              required
+            />
+            <p className="text-xs text-muted-foreground">
+              Required · You can sign in with either your phone number or email.
+            </p>
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
@@ -91,7 +114,11 @@ export function SignupForm({
               required
             />
           </div>
-          <Button type="submit" className="w-full" disabled={isPending}>
+          <Button
+            type="submit"
+            className="w-full rounded-full splitsy-btn-gradient border-0 text-white"
+            disabled={isPending}
+          >
             {isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (

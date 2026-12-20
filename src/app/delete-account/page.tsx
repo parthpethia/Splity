@@ -12,7 +12,7 @@ export default function DeleteAccountPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
       <div className="space-y-8">
         <div className="space-y-2 border-b pb-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Splitsy Data Safety
           </p>
           <h1 className="text-3xl font-bold tracking-tight">
@@ -57,7 +57,7 @@ export default function DeleteAccountPage() {
           <div className="pt-2">
             <a
               href="mailto:parthpethia@gmail.com?subject=Splitsy%20Account%20Deletion%20Request&body=Please%20permanently%20delete%20my%20Splitsy%20account%20and%20associated%20personal%20data.%0A%0ARegistered%20email%3A%20"
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800 transition-colors"
+              className="inline-flex items-center justify-center rounded-full splitsy-btn-gradient px-5 py-2.5 text-sm font-medium text-white shadow-sm"
             >
               Request Account Deletion via Email
             </a>

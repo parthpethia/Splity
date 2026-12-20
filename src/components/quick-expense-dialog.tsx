@@ -42,7 +42,7 @@ export function QuickExpenseDialog({
       <DialogTrigger asChild>
         <Button
           size="sm"
-          className="gap-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm"
+          className="gap-1.5 rounded-full splitsy-btn-gradient border-0 text-white shadow-sm"
         >
           <Plus className="h-4 w-4" />
           Add expense
@@ -66,13 +66,13 @@ export function QuickExpenseDialog({
                   <Button
                     key={g.id}
                     variant="outline"
-                    className="justify-start gap-2 h-10"
+                    className="justify-start gap-2 h-10 hover:border-violet-500/40 transition-all"
                     onClick={() => {
                       setOpen(false)
                       router.push(`/groups/${g.id}/expenses/create`)
                     }}
                   >
-                    <Users className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <Users className="h-4 w-4 text-violet-600 dark:text-violet-400 shrink-0" />
                     <span className="truncate">{g.name}</span>
                   </Button>
                 ))}
@@ -90,7 +90,7 @@ export function QuickExpenseDialog({
                   <Button
                     key={f.id}
                     variant="outline"
-                    className="justify-start gap-2 h-10"
+                    className="justify-start gap-2 h-10 hover:border-pink-500/40 transition-all"
                     onClick={() => {
                       setOpen(false)
                       router.push(
@@ -98,7 +98,7 @@ export function QuickExpenseDialog({
                       )
                     }}
                   >
-                    <User className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <User className="h-4 w-4 text-pink-600 dark:text-pink-400 shrink-0" />
                     <span className="truncate">{f.name}</span>
                   </Button>
                 ))}

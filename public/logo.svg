@@ -1,13 +1,18 @@
 <svg viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="splity-bg" x1="32" y1="32" x2="480" y2="480" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#10B981" />
-      <stop offset="100%" stop-color="#047857" />
+    <linearGradient id="splitsy-bg" x1="32" y1="32" x2="480" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F97316" />
+      <stop offset="48%" stop-color="#EC4899" />
+      <stop offset="100%" stop-color="#6D28D9" />
+    </linearGradient>
+    <linearGradient id="splitsy-cool" x1="140" y1="220" x2="380" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14B8A6" />
+      <stop offset="100%" stop-color="#4F46E5" />
     </linearGradient>
   </defs>
-  <rect x="16" y="16" width="480" height="480" rx="128" fill="url(#splity-bg)" />
-  <path d="M160 176C160 149.49 181.49 128 208 128H240V384H208C181.49 384 160 362.51 160 336V176Z" fill="#FFFFFF" fill-opacity="0.95" />
-  <path d="M272 128H304C330.51 128 352 149.49 352 176V336C352 362.51 330.51 384 304 384H272V128Z" fill="#FFFFFF" fill-opacity="0.68" />
-  <rect x="200" y="216" width="112" height="28" rx="14" fill="#047857" />
-  <rect x="200" y="268" width="112" height="28" rx="14" fill="#047857" />
+  <rect x="16" y="16" width="480" height="480" rx="128" fill="#FFFFFF" />
+  <path d="M332 146C296 112 222 108 178 148C144 179 148 232 198 258L298 308C346 332 350 384 314 414C272 448 200 444 162 408" stroke="url(#splitsy-bg)" stroke-width="56" stroke-linecap="round" />
+  <path d="M214 266L304 312C342 332 346 376 318 402" stroke="url(#splitsy-cool)" stroke-width="34" stroke-linecap="round" />
+  <circle cx="332" cy="146" r="22" fill="#FBBF24" stroke="#FFFFFF" stroke-width="8" />
+  <circle cx="172" cy="396" r="22" fill="#14B8A6" stroke="#FFFFFF" stroke-width="8" />
 </svg>

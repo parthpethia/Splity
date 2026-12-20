@@ -68,7 +68,7 @@ export function RecentGroupListCard({
             router.push(`/groups/${group.id}`)
           }
         }}
-        className="w-full p-4 rounded-2xl border bg-card/90 backdrop-blur-sm shadow-sm hover:border-emerald-500/50 hover:shadow-md transition-all cursor-pointer flex flex-col gap-3 text-left"
+        className="splitsy-card-interactive w-full p-4 rounded-2xl border bg-card/90 backdrop-blur-sm shadow-sm hover:border-violet-500/45 cursor-pointer flex flex-col gap-3 text-left"
       >
         <div className="flex items-start gap-2 justify-between">
           <div className="flex-1 min-w-0 space-y-1">
@@ -88,7 +88,7 @@ export function RecentGroupListCard({
             <Button
               size="sm"
               variant="secondary"
-              className="h-7 px-2 text-xs rounded-full gap-1"
+              className="h-7 px-2.5 text-xs rounded-full gap-1 hover:bg-primary hover:text-primary-foreground transition-colors"
               asChild
               onClick={(e) => e.stopPropagation()}
             >
@@ -223,7 +223,7 @@ export function RecentGroupListCard({
                 className={cn(
                   'font-semibold tabular-nums',
                   group.myBalance > 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
+                    ? 'text-teal-600 dark:text-teal-400'
                     : 'text-rose-600 dark:text-rose-400',
                 )}
               >

@@ -5,9 +5,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
+import { UserAvatar } from '@/components/user-avatar'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { ChevronRight, Loader2, Mail, Plus, Trash2, User } from 'lucide-react'
+import { ChevronRight, Loader2, Mail, Plus, QrCode, Trash2, User } from 'lucide-react'
 import { useLocale } from 'next-intl'
 import Link from 'next/link'
 import { useState } from 'react'
@@ -58,17 +59,27 @@ export function FriendsClient() {
         <ul className="space-y-3">
           {friends.map((friend) => (
             <li key={friend.id}>
-              <Card className="hover:border-emerald-400/60 transition-colors">
+              <Card className="splitsy-card-interactive rounded-2xl hover:border-violet-500/45">
                 <CardContent className="p-4 flex items-center justify-between gap-3">
                   <Link
                     href={`/friends/${friend.id}`}
                     className="flex-1 min-w-0 flex items-center gap-3"
                   >
-                    <div className="h-10 w-10 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold shrink-0">
-                      {friend.name.slice(0, 1).toUpperCase()}
-                    </div>
+                    <UserAvatar
+                      name={friend.name}
+                      avatarUrl={friend.avatarUrl}
+                      size="md"
+                    />
                     <div className="min-w-0">
-                      <p className="font-semibold truncate">{friend.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-semibold truncate">{friend.name}</p>
+                        {friend.upiId && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300 shrink-0">
+                            <QrCode className="h-2.5 w-2.5" />
+                            UPI
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground truncate">
                         {friend.email ?? '1-on-1 & group expense partner'}
                       </p>
@@ -93,7 +104,7 @@ export function FriendsClient() {
                               className={cn(
                                 'text-sm font-semibold tabular-nums',
                                 b.amount > 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  ? 'text-teal-600 dark:text-teal-400'
                                   : 'text-rose-600 dark:text-rose-400',
                               )}
                             >

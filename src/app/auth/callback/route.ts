@@ -16,12 +16,12 @@ function renderVerifiedPage(nextPath: string) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Email Verified · Splitsy</title>
     <style>
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: #f4f8f6; color: #0f172a; padding: 20px; }
-      .card { max-width: 420px; width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 28px; text-align: center; box-shadow: 0 12px 32px -12px rgba(4, 120, 87, 0.2); }
-      .badge { width: 52px; height: 52px; border-radius: 16px; background: #d1fae5; color: #047857; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; margin-bottom: 14px; }
+      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #fff7ed 0%, #fdf2f8 48%, #eef2ff 100%); color: #0f172a; padding: 20px; }
+      .card { max-width: 420px; width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 24px; padding: 28px; text-align: center; box-shadow: 0 16px 40px -12px rgba(109, 40, 217, 0.22); }
+      .badge { width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(135deg, #fdf2f8, #ede9fe); color: #6d28d9; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; margin-bottom: 14px; }
       h1 { font-size: 22px; margin: 0 0 8px; }
       p { font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 20px; }
-      a.btn { display: inline-block; width: 100%; box-sizing: border-box; background: #047857; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 18px; border-radius: 12px; }
+      a.btn { display: inline-block; width: 100%; box-sizing: border-box; background: linear-gradient(135deg, #f97316 0%, #ec4899 50%, #6d28d9 100%); color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 18px; border-radius: 9999px; }
     </style>
   </head>
   <body>

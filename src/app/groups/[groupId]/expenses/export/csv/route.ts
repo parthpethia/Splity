@@ -1,6 +1,6 @@
+import { getBalances } from '@/lib/balances'
 import { getCurrency } from '@/lib/currency'
 import { prisma } from '@/lib/prisma'
-import { getExpenseShares } from '@/lib/shares'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import {
   dateOnlyToLocalDate,
@@ -71,7 +71,15 @@ export async function GET(
           originalCurrency: true,
           conversionRate: true,
           paidById: true,
-          paidFor: { select: { participantId: true, shares: true } },
+          paidBy: { select: { id: true, name: true } },
+          payers: { select: { participantId: true, amount: true } },
+          paidFor: {
+            select: {
+              participantId: true,
+              participant: { select: { id: true, name: true } },
+              shares: true,
+            },
+          },
           isReimbursement: true,
           splitMode: true,
         },
@@ -130,7 +138,7 @@ export async function GET(
   const currency = getCurrencyFromGroup(group)
 
   const expenses = group.expenses.map((expense) => {
-    const shares = getExpenseShares(expense)
+    const balances = getBalances([expense])
 
     return {
       date: formatDate(expense.expenseDate),
@@ -152,18 +160,12 @@ export async function GET(
       splitMode: splitModeLabel[expense.splitMode],
       ...Object.fromEntries(
         group.participants.map((participant) => {
-          const isPaidByParticipant = expense.paidById === participant.id
-          // The same apportionment the balances tab uses, so a participant's
-          // column here matches what they are actually charged: whole minor
-          // units, honouring the split mode, adding up to the expense amount.
-          const participantAmountShare = +formatAmountAsDecimal(
-            shares.get(participant.id) ?? 0,
-            currency,
-          )
-
+          // Net contribution (paid - share) in minor units, matching the Balances tab
+          // for both single-payer and multi-payer expenses.
+          const netMinor = balances[participant.id]?.total ?? 0
           return [
             participant.name,
-            participantAmountShare * (isPaidByParticipant ? 1 : -1),
+            +formatAmountAsDecimal(netMinor, currency),
           ]
         }),
       ),

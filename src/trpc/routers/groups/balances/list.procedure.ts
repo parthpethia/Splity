@@ -1,4 +1,9 @@
-import { getGroup, getGroupExpenses } from '@/lib/api'
+import {
+  buildParticipantProfileMap,
+  getGroup,
+  getGroupExpenses,
+  getProfilesByUserIds,
+} from '@/lib/api'
 import {
   getBalances,
   getPairwiseReimbursements,
@@ -23,6 +28,12 @@ export const listGroupBalancesProcedure = protectedProcedure
       ? simplifiedReimbursements
       : pairwiseReimbursements
     const publicBalances = getPublicBalances(simplifiedReimbursements)
+    const profileMap = await getProfilesByUserIds(
+      group?.participants.map((p) => p.userId) ?? [],
+    )
+    const participantProfiles = group
+      ? buildParticipantProfileMap(group.participants, profileMap)
+      : {}
 
     return {
       balances: publicBalances,
@@ -30,5 +41,6 @@ export const listGroupBalancesProcedure = protectedProcedure
       simplifyDebts,
       simplifiedReimbursements,
       pairwiseReimbursements,
+      participantProfiles,
     }
   })

@@ -11,7 +11,7 @@ export default function TermsPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
       <div className="space-y-8">
         <div className="space-y-2 border-b pb-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Splitsy Legal &amp; Compliance
           </p>
           <h1 className="text-3xl font-bold tracking-tight">

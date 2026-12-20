@@ -16,7 +16,7 @@ export function CapacitorBridge() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
 
-    StatusBar.setBackgroundColor({ color: '#047857' }).catch(() => {})
+    StatusBar.setBackgroundColor({ color: '#6D28D9' }).catch(() => {})
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
 
     const backListener = App.addListener('backButton', ({ canGoBack }) => {

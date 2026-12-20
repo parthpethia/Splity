@@ -50,17 +50,20 @@
       }
       button {
         margin-top: 0.5rem;
-        padding: 0.625rem 1.25rem;
+        padding: 0.7rem 1.5rem;
         font-size: 0.95rem;
         font-weight: 600;
         color: #fff;
-        background: #047857;
+        background: linear-gradient(135deg, #f97316, #ec4899, #6d28d9);
         border: none;
-        border-radius: 0.5rem;
+        border-radius: 9999px;
         cursor: pointer;
+        box-shadow: 0 10px 25px -8px rgba(109, 40, 217, 0.45);
+        transition: transform 0.15s ease, filter 0.15s ease;
       }
       button:hover {
-        background: #036249;
+        filter: brightness(1.06);
+        transform: translateY(-1px);
       }
     </style>
   </head>

@@ -1,10 +1,12 @@
 import {
+  buildParticipantProfileMap,
   claimGroupParticipant,
   ensureUserGroup,
   getActivities,
   getCategories,
   getGroup,
   getGroupExpenses,
+  getProfilesByUserIds,
   removeUserGroup,
   updateGroup,
   updateGroupSimplifyDebts,
@@ -63,11 +65,16 @@ export async function GET(
 
     await ensureUserGroup(auth.user.id, groupId).catch(() => {})
 
-    const [expenses, activities, categories] = await Promise.all([
+    const [expenses, activities, categories, profileMap] = await Promise.all([
       getGroupExpenses(groupId),
       getActivities(groupId, { offset: 0, length: 40 }),
       getCategories(),
+      getProfilesByUserIds(group.participants.map((p) => p.userId)),
     ])
+    const participantProfiles = buildParticipantProfileMap(
+      group.participants,
+      profileMap,
+    )
 
     const balances = getBalances(expenses)
     const simplifiedReimbursements = getSuggestedReimbursements(balances)
@@ -96,6 +103,7 @@ export async function GET(
 
     return NextResponse.json({
       group,
+      participantProfiles,
       isAdmin: isGroupAdmin(group, auth.user.id),
       adminUserId: getGroupAdminUserId(group),
       myParticipantId,

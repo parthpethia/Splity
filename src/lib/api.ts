@@ -1586,6 +1586,70 @@ export async function deleteExpenseComment(
   await prisma.expenseComment.delete({ where: { id: commentId } })
 }
 
+export type UserProfileSummary = {
+  id: string
+  fullName: string | null
+  avatarUrl: string | null
+  upiId: string | null
+  phoneNumber: string | null
+}
+
+export async function getProfilesByUserIds(
+  userIds: (string | null | undefined)[],
+): Promise<Map<string, UserProfileSummary>> {
+  const uniqueIds = Array.from(
+    new Set(
+      userIds.filter((id): id is string => Boolean(id && id.trim().length > 0)),
+    ),
+  )
+  const map = new Map<string, UserProfileSummary>()
+  if (uniqueIds.length === 0) return map
+
+  try {
+    const rows = await prisma.$queryRaw<
+      {
+        id: string
+        full_name: string | null
+        avatar_url: string | null
+        upi_id: string | null
+        phone_number: string | null
+      }[]
+    >`
+      SELECT id::text, full_name, avatar_url, upi_id, phone_number
+      FROM public.profiles
+      WHERE id::text = ANY(${uniqueIds})
+    `
+    for (const row of rows) {
+      map.set(row.id, {
+        id: row.id,
+        fullName: row.full_name,
+        avatarUrl: row.avatar_url,
+        upiId: row.upi_id,
+        phoneNumber: row.phone_number,
+      })
+    }
+  } catch {
+    // Profiles table may not exist in test/isolated environments.
+  }
+  return map
+}
+
+export function buildParticipantProfileMap(
+  participants: { id: string; userId: string | null }[],
+  profileMap: Map<string, UserProfileSummary>,
+): Record<string, { avatarUrl: string | null; upiId: string | null }> {
+  const result: Record<string, { avatarUrl: string | null; upiId: string | null }> =
+    {}
+  for (const p of participants) {
+    const profile = p.userId ? profileMap.get(p.userId) : undefined
+    result[p.id] = {
+      avatarUrl: profile?.avatarUrl ?? null,
+      upiId: profile?.upiId ?? null,
+    }
+  }
+  return result
+}
+
 async function lookupProfileByEmail(email: string): Promise<{
   id: string
   full_name: string | null
@@ -1861,7 +1925,7 @@ export async function listFriends(userId: string) {
     .map((f) => f.directGroupId)
     .filter((id): id is string => Boolean(id))
 
-  const [directGroups, expensesByGroup] = await Promise.all([
+  const [directGroups, expensesByGroup, friendProfiles] = await Promise.all([
     directGroupIds.length > 0
       ? prisma.group.findMany({
           where: { id: { in: directGroupIds } },
@@ -1872,6 +1936,7 @@ export async function listFriends(userId: string) {
       ...directGroupIds,
       ...sharedGroups.map((g) => g.id),
     ]),
+    getProfilesByUserIds(friends.map((f) => f.friendUserId)),
   ])
 
   const directGroupMap = new Map(directGroups.map((g) => [g.id, g]))
@@ -1901,19 +1966,27 @@ export async function listFriends(userId: string) {
       string,
       { currency: string; currencyCode: string | null; amount: number }
     >()
+    const directBuckets = new Map<
+      string,
+      { currency: string; currencyCode: string | null; amount: number }
+    >()
 
     const addBucket = (
+      target: Map<
+        string,
+        { currency: string; currencyCode: string | null; amount: number }
+      >,
       currency: string,
       currencyCode: string | null,
       amount: number,
     ) => {
       if (amount === 0) return
       const key = currencyCode || `custom:${currency}`
-      const existing = currencyBuckets.get(key)
+      const existing = target.get(key)
       if (existing) {
         existing.amount += amount
       } else {
-        currencyBuckets.set(key, { currency, currencyCode, amount })
+        target.set(key, { currency, currencyCode, amount })
       }
     }
 
@@ -1925,7 +1998,18 @@ export async function listFriends(userId: string) {
           const expenses = expensesByGroup.get(directGroup.id) ?? []
           const balances = getBalances(expenses)
           const net = balances[me.id]?.total ?? 0
-          addBucket(directGroup.currency, directGroup.currencyCode, net)
+          addBucket(
+            directBuckets,
+            directGroup.currency,
+            directGroup.currencyCode,
+            net,
+          )
+          addBucket(
+            currencyBuckets,
+            directGroup.currency,
+            directGroup.currencyCode,
+            net,
+          )
         }
       }
     }
@@ -1947,12 +2031,19 @@ export async function listFriends(userId: string) {
           myParticipantId,
           friendParticipant.id,
         )
-        addBucket(group.currency, group.currencyCode, bilateral)
+        addBucket(currencyBuckets, group.currency, group.currencyCode, bilateral)
       }
     }
 
+    const profile = friend.friendUserId
+      ? friendProfiles.get(friend.friendUserId)
+      : undefined
+
     return {
       ...friend,
+      avatarUrl: profile?.avatarUrl ?? null,
+      upiId: profile?.upiId ?? null,
+      directBalances: [...directBuckets.values()],
       balances: [...currencyBuckets.values()],
     }
   })
@@ -2089,13 +2180,30 @@ export async function getFriendDetails(userId: string, friendId: string) {
     ),
   )
 
+  const profileUserIds = [
+    friend.friendUserId,
+    ...(directGroup?.participants.map((p) => p.userId) ?? []),
+  ]
+  const profileMap = await getProfilesByUserIds(profileUserIds)
+  const friendProfile = friend.friendUserId
+    ? profileMap.get(friend.friendUserId)
+    : undefined
+  const participantProfiles = directGroup
+    ? buildParticipantProfileMap(directGroup.participants, profileMap)
+    : {}
+
   return {
-    friend,
+    friend: {
+      ...friend,
+      avatarUrl: friendProfile?.avatarUrl ?? null,
+      upiId: friendProfile?.upiId ?? null,
+    },
     directGroup,
     directExpenses,
     directBalance,
     totalBalances: [...currencyBuckets.values()],
     sharedGroups: sharedGroupSummaries,
+    participantProfiles,
   }
 }
 

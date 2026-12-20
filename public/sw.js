@@ -17,7 +17,7 @@
  * Bump CACHE_VERSION to invalidate all previously cached content on deploy.
  */
 
-const CACHE_VERSION = 'v2'
+const CACHE_VERSION = 'v3'
 const PRECACHE = `splity-precache-${CACHE_VERSION}`
 const RUNTIME = `splity-runtime-${CACHE_VERSION}`
 const IMAGE_CACHE = `splity-images-${CACHE_VERSION}`
@@ -28,6 +28,7 @@ const OFFLINE_URL = '/offline.html'
 const PRECACHE_URLS = [
   OFFLINE_URL,
   '/manifest.webmanifest',
+  '/splitsy-logo.png',
   '/logo-with-text.png',
   '/logo/192x192.png',
   '/logo/512x512.png',

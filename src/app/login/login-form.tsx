@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, LogIn, Mail } from 'lucide-react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import {
@@ -38,21 +39,30 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
   const isPending = mode === 'password' ? isPasswordPending : isMagicPending
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="space-y-1">
+    <Card className="w-full max-w-md splity-glass splity-glow rounded-3xl overflow-hidden border-violet-500/20 animate-pop-in">
+      <div className="h-1.5 w-full splitsy-spectrum-bar" />
+      <CardHeader className="space-y-2 text-center items-center">
+        <Image
+          src="/splitsy-logo.png"
+          alt="Splitsy"
+          width={52}
+          height={52}
+          className="h-12 w-12 object-contain"
+        />
         <CardTitle className="text-2xl font-bold">
           Sign in to Splitsy
         </CardTitle>
         <CardDescription>
-          Free expense sharing with friends and family across web and Android.
+          Sign in with your phone number or email across web and Android.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-1">
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1">
           <Button
             type="button"
             variant={mode === 'password' ? 'default' : 'ghost'}
             size="sm"
+            className="rounded-lg"
             onClick={() => setMode('password')}
           >
             Password
@@ -61,6 +71,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
             type="button"
             variant={mode === 'magic' ? 'default' : 'ghost'}
             size="sm"
+            className="rounded-lg"
             onClick={() => setMode('magic')}
           >
             Magic Link
@@ -83,13 +94,13 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
           <form action={passwordFormAction} className="space-y-4">
             <input type="hidden" name="next" value={nextPath} />
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="identifier">Email or Phone Number</Label>
               <Input
-                id="email"
-                name="email"
-                type="email"
-                placeholder="you@example.com"
-                autoComplete="email"
+                id="identifier"
+                name="identifier"
+                type="text"
+                placeholder="you@example.com or +91 98765 43210"
+                autoComplete="username"
                 required
               />
             </div>
@@ -105,7 +116,11 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
                 required
               />
             </div>
-            <Button type="submit" className="w-full" disabled={isPending}>
+            <Button
+              type="submit"
+              className="w-full rounded-full splitsy-btn-gradient border-0 text-white"
+              disabled={isPending}
+            >
               {isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
@@ -118,17 +133,25 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
           <form action={magicFormAction} className="space-y-4">
             <input type="hidden" name="next" value={nextPath} />
             <div className="space-y-2">
-              <Label htmlFor="magic-email">Email</Label>
+              <Label htmlFor="magic-identifier">Email or Phone Number</Label>
               <Input
-                id="magic-email"
-                name="email"
-                type="email"
-                placeholder="you@example.com"
-                autoComplete="email"
+                id="magic-identifier"
+                name="identifier"
+                type="text"
+                placeholder="you@example.com or +91 98765 43210"
+                autoComplete="username"
                 required
               />
+              <p className="text-xs text-muted-foreground">
+                We&apos;ll send the magic sign-in link to your registered email
+                inbox.
+              </p>
             </div>
-            <Button type="submit" className="w-full" disabled={isPending}>
+            <Button
+              type="submit"
+              className="w-full rounded-full splitsy-btn-gradient border-0 text-white"
+              disabled={isPending}
+            >
               {isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (

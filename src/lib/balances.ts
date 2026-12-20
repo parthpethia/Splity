@@ -13,14 +13,11 @@ export type Reimbursement = {
   amount: number
 }
 
-export function getExpensePayers(
-  expense: Pick<
-    NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>[number],
-    'amount' | 'paidBy'
-  > & {
-    payers?: { participantId?: string; participant?: { id: string }; amount: number }[]
-  },
-): { participantId: string; amount: number }[] {
+export function getExpensePayers(expense: {
+  amount: number
+  paidBy: { id: string }
+  payers?: { participantId?: string; participant?: { id: string }; amount: number }[]
+}): { participantId: string; amount: number }[] {
   if (expense.payers && expense.payers.length > 0) {
     return expense.payers
       .map((p) => ({
@@ -32,9 +29,16 @@ export function getExpensePayers(
   return [{ participantId: expense.paidBy.id, amount: expense.amount }]
 }
 
-export function getBalances(
-  expenses: NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>,
-): Balances {
+export type BalanceExpenseInput = {
+  id: string
+  amount: number
+  splitMode: 'EVENLY' | 'BY_SHARES' | 'BY_PERCENTAGE' | 'BY_AMOUNT'
+  paidBy: { id: string }
+  payers?: { participantId?: string; participant?: { id: string }; amount: number }[]
+  paidFor: { participant: { id: string }; shares: number }[]
+}
+
+export function getBalances(expenses: BalanceExpenseInput[]): Balances {
   const balances: Balances = {}
 
   for (const expense of expenses) {

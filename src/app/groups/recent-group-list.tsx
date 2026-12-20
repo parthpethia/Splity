@@ -2,6 +2,7 @@
 
 import { AddGroupByUrlButton } from '@/app/groups/add-group-by-url-button'
 import {
+  computeDashboardBalanceSummary,
   getArchivedGroups,
   getRecentGroups,
   getStarredGroups,
@@ -11,6 +12,7 @@ import {
 import { AddFriendDialog } from '@/components/add-friend-dialog'
 import { QuickExpenseDialog } from '@/components/quick-expense-dialog'
 import { Button } from '@/components/ui/button'
+import { UserAvatar } from '@/components/user-avatar'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -21,10 +23,12 @@ import { AppRouterOutput } from '@/trpc/routers/_app'
 import {
   Activity,
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   ChevronRight,
   FolderPlus,
   Loader2,
+  Phone,
   Scale,
   User,
   Users,
@@ -95,6 +99,8 @@ function SplityDashboard({
     refetch: refetchFriends,
   } = trpc.friends.list.useQuery()
 
+  const { data: meData } = trpc.me.useQuery()
+
   const {
     data: activityData,
     isLoading: activityLoading,
@@ -121,58 +127,11 @@ function SplityDashboard({
     }
   }, [groups])
 
-  // Aggregate total balances across groups + direct friend balances by currency
-  const balanceSummary = useMemo(() => {
-    const byCurrency = new Map<
-      string,
-      {
-        currency: ReturnType<typeof getCurrencyFromGroup>
-        owedToYou: number
-        youOwe: number
-        net: number
-      }
-    >()
-
-    const addAmount = (
-      currencySymbol: string,
-      currencyCode: string | null,
-      amount: number,
-    ) => {
-      if (amount === 0) return
-      const currency = getCurrencyFromGroup({
-        currency: currencySymbol,
-        currencyCode,
-      })
-      const key = currency.code || `custom:${currency.symbol}`
-      const bucket = byCurrency.get(key) ?? {
-        currency,
-        owedToYou: 0,
-        youOwe: 0,
-        net: 0,
-      }
-      if (amount > 0) bucket.owedToYou += amount
-      else bucket.youOwe += Math.abs(amount)
-      bucket.net += amount
-      byCurrency.set(key, bucket)
-    }
-
-    for (const g of groups) {
-      if (g.myBalance !== null) {
-        addAmount(g.currency, g.currencyCode, g.myBalance)
-      }
-    }
-
-    // Add direct 1-on-1 friend balances (shared group balances are already in groups above)
-    for (const f of friends) {
-      for (const b of f.balances) {
-        if (f.directGroupId) {
-          addAmount(b.currency, b.currencyCode, b.amount)
-        }
-      }
-    }
-
-    return [...byCurrency.values()]
-  }, [groups, friends])
+  // Aggregate total balances across groups + direct 1-on-1 friend balances by currency
+  const balanceSummary = useMemo(
+    () => computeDashboardBalanceSummary(groups, friends),
+    [groups, friends],
+  )
 
   const { starredGroups, activeGroups, archivedGroups } = useMemo(() => {
     const starred: DashboardGroup[] = []
@@ -221,12 +180,35 @@ function SplityDashboard({
         </div>
       </div>
 
-      {/* Overall Balance Banner (Futuristic Splitwise-style 3-card summary) */}
+      {/* One-time Phone Number Setup Reminder for existing users */}
+      {meData?.user && meData.user.phoneNumber === null && (
+        <Link
+          href="/account"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-orange-500/8 to-pink-500/10 px-4 py-3 text-sm transition-all hover:border-amber-500/50"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              <Phone className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-semibold text-xs sm:text-sm truncate">
+                Add your phone number (one-time setup)
+              </p>
+              <p className="text-xs text-muted-foreground truncate">
+                Enable quick sign-in with your phone number in Account Settings.
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
+        </Link>
+      )}
+
+      {/* Overall Balance Banner (Splitsy 3-card spectrum summary) */}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="rounded-2xl border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 via-card to-teal-500/5 shadow-sm">
+        <Card className="splitsy-card-interactive rounded-2xl border-violet-500/25 bg-gradient-to-br from-orange-500/10 via-pink-500/8 to-violet-500/12 shadow-sm">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Scale className="h-3.5 w-3.5 text-emerald-600" />
+              <Scale className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
               Total balance
             </div>
             {isLoading ? (
@@ -243,7 +225,7 @@ function SplityDashboard({
                     className={cn(
                       'text-xl font-extrabold tabular-nums',
                       b.net > 0
-                        ? 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-teal-600 dark:text-teal-400'
                         : b.net < 0
                           ? 'text-rose-600 dark:text-rose-400'
                           : 'text-muted-foreground',
@@ -258,10 +240,10 @@ function SplityDashboard({
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl bg-card/85 backdrop-blur-sm">
+        <Card className="splitsy-card-interactive rounded-2xl border-teal-500/20 bg-gradient-to-br from-teal-500/8 via-card to-cyan-500/5 backdrop-blur-sm">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
+              <ArrowDownLeft className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
               You are owed
             </div>
             {isLoading ? (
@@ -275,7 +257,7 @@ function SplityDashboard({
                   .map((b) => (
                     <p
                       key={b.currency.code || b.currency.symbol}
-                      className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums"
+                      className="text-xl font-extrabold text-teal-600 dark:text-teal-400 tabular-nums"
                     >
                       {formatCurrency(b.currency, b.owedToYou, locale)}
                     </p>
@@ -285,7 +267,7 @@ function SplityDashboard({
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl bg-card/85 backdrop-blur-sm">
+        <Card className="splitsy-card-interactive rounded-2xl border-rose-500/20 bg-gradient-to-br from-rose-500/8 via-card to-orange-500/5 backdrop-blur-sm">
           <CardContent className="p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <ArrowUpRight className="h-3.5 w-3.5 text-rose-600" />
@@ -460,15 +442,22 @@ function SplityDashboard({
                 <li key={friend.id}>
                   <Link
                     href={`/friends/${friend.id}`}
-                    className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm hover:border-emerald-400/60 transition-all"
+                    className="splitsy-card-interactive flex items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-sm hover:border-violet-500/45"
                   >
-                    <div className="min-w-0">
-                      <p className="font-semibold truncate">{friend.name}</p>
-                      {friend.email && (
-                        <p className="text-xs text-muted-foreground truncate">
-                          {friend.email}
-                        </p>
-                      )}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <UserAvatar
+                        name={friend.name}
+                        avatarUrl={friend.avatarUrl}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-semibold truncate">{friend.name}</p>
+                        {friend.email && (
+                          <p className="text-xs text-muted-foreground truncate">
+                            {friend.email}
+                          </p>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {friend.balances.length === 0 ? (
@@ -488,7 +477,7 @@ function SplityDashboard({
                                 className={cn(
                                   'text-sm font-semibold tabular-nums',
                                   b.amount > 0
-                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    ? 'text-teal-600 dark:text-teal-400'
                                     : 'text-rose-600 dark:text-rose-400',
                                 )}
                               >

@@ -9,11 +9,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { UserAvatar } from '@/components/user-avatar'
 import type { AuthenticatedUser } from '@/lib/supabase/server'
 import { LogIn, LogOut, User } from 'lucide-react'
 import Link from 'next/link'
 
-export function AuthNav({ user }: { user: AuthenticatedUser | null }) {
+export function AuthNav({
+  user,
+  avatarUrl,
+}: {
+  user: AuthenticatedUser | null
+  avatarUrl?: string | null
+}) {
   if (!user) {
     return (
       <Button variant="ghost" size="sm" asChild className="-my-3">
@@ -30,8 +37,8 @@ export function AuthNav({ user }: { user: AuthenticatedUser | null }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="-my-3 gap-1.5">
-          <User className="h-4 w-4" />
+        <Button variant="ghost" size="sm" className="-my-3 gap-2 rounded-full pl-1.5 pr-2.5">
+          <UserAvatar name={label} avatarUrl={avatarUrl} size="xs" />
           <span className="hidden sm:inline max-w-[140px] truncate">
             {label}
           </span>

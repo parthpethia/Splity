@@ -50,12 +50,13 @@ export const GroupHeader = () => {
               activeParticipantId={activeUserId}
               isAdmin={isGroupAdmin(group, meData?.user?.id)}
               currentUserId={meData?.user?.id}
+              participantProfiles={balancesData?.participantProfiles}
               triggerVariant="outline"
             />
             <Button
               asChild
               size="sm"
-              className="gap-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white"
+              className="gap-1.5 rounded-full splitsy-btn-gradient border-0 text-white shadow-sm"
             >
               <Link href={`/groups/${groupId}/expenses/create`}>
                 <Plus className="h-4 w-4" />
