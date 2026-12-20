@@ -1,14 +1,27 @@
+import { clearUserAvatar, processAndSaveUserAvatar } from '@/lib/avatar-storage'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
-import { prisma } from '@/lib/prisma'
+import { checkRateLimit } from '@/lib/rate-limit'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
-import sharp from 'sharp'
-
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 // 5 MB
 
 export async function POST(request: Request) {
   const auth = await requireMobileUser()
   if (auth.response) return auth.response
+
+  const rate = await checkRateLimit({
+    key: `avatar:${auth.user.id}`,
+    limit: 20,
+    windowSec: 60,
+  })
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many avatar uploads. Please wait a moment.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSec) },
+      },
+    )
+  }
 
   try {
     const formData = await request.formData()
@@ -20,45 +33,12 @@ export async function POST(request: Request) {
       )
     }
 
-    if (file.size === 0) {
-      return NextResponse.json(
-        { error: 'Uploaded file is empty.' },
-        { status: 400 },
-      )
-    }
-
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return NextResponse.json(
-        { error: 'Profile picture must be 5 MB or smaller.' },
-        { status: 400 },
-      )
-    }
-
-    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
-      return NextResponse.json(
-        { error: 'Only PNG, JPEG, WebP, or GIF images are supported.' },
-        { status: 400 },
-      )
-    }
-
-    const inputBuffer = Buffer.from(await file.arrayBuffer())
-    const processed = await sharp(inputBuffer)
-      .rotate()
-      .resize(192, 192, { fit: 'cover', position: 'center' })
-      .webp({ quality: 82 })
-      .toBuffer()
-
-    const avatarUrl = `data:image/webp;base64,${processed.toString('base64')}`
-
-    await prisma.$executeRaw`
-      INSERT INTO public.profiles (id, email, full_name, avatar_url, updated_at)
-      VALUES (${auth.user.id}::uuid, ${auth.user.email}, ${auth.user.fullName}, ${avatarUrl}, now())
-      ON CONFLICT (id) DO UPDATE
-      SET
-        email = COALESCE(public.profiles.email, EXCLUDED.email),
-        avatar_url = EXCLUDED.avatar_url,
-        updated_at = now()
-    `
+    const avatarUrl = await processAndSaveUserAvatar({
+      userId: auth.user.id,
+      email: auth.user.email,
+      fullName: auth.user.fullName,
+      file,
+    })
 
     revalidatePath('/', 'layout')
     return NextResponse.json({ avatarUrl })
@@ -72,11 +52,7 @@ export async function DELETE() {
   if (auth.response) return auth.response
 
   try {
-    await prisma.$executeRaw`
-      UPDATE public.profiles
-      SET avatar_url = NULL, updated_at = now()
-      WHERE id = ${auth.user.id}::uuid
-    `
+    await clearUserAvatar(auth.user.id)
     revalidatePath('/', 'layout')
     return NextResponse.json({ avatarUrl: null })
   } catch (err) {

@@ -334,6 +334,7 @@ private fun SplityRoot(mainVm: MainViewModel) {
                     data = groupState.data,
                     isLoading = groupState.isLoading,
                     isRefreshing = groupState.isRefreshing,
+                    isLoadingMoreExpenses = groupState.isLoadingMoreExpenses,
                     error = groupState.error,
                     savedUpiMap = savedUpiMap,
                     onBack = {
@@ -341,6 +342,7 @@ private fun SplityRoot(mainVm: MainViewModel) {
                         navController.popBackStack()
                     },
                     onRefresh = { groupVm.load(groupId, refresh = true) },
+                    onLoadMoreExpenses = { groupVm.loadMoreExpenses(groupId) },
                     onAddExpense = {
                         editingExpense = null
                         expenseFormError = null

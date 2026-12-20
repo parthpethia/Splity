@@ -1,4 +1,8 @@
-import { createExpense } from '@/lib/api'
+import {
+  createExpense,
+  getGroupExpenseCount,
+  getGroupExpenses,
+} from '@/lib/api'
 import {
   mobileErrorResponse,
   requireMobileGroupAccess,
@@ -7,6 +11,43 @@ import {
 import { expenseFormSchema } from '@/lib/schemas'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ groupId: string }> },
+) {
+  const auth = await requireMobileUser()
+  if (auth.response) return auth.response
+
+  try {
+    const { groupId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
+    const url = new URL(request.url)
+    const rawLimit = Number(url.searchParams.get('limit'))
+    const rawOffset = Number(url.searchParams.get('offset'))
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(Math.floor(rawLimit), 1), 100)
+      : 40
+    const offset =
+      Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0
+
+    const [expenses, totalExpenseCount] = await Promise.all([
+      getGroupExpenses(groupId, { offset, length: limit }),
+      getGroupExpenseCount(groupId),
+    ])
+
+    return NextResponse.json({
+      expenses,
+      totalExpenseCount,
+      hasMore: offset + expenses.length < totalExpenseCount,
+      nextOffset: offset + expenses.length,
+    })
+  } catch (err) {
+    return mobileErrorResponse(err, 'Mobile Expense List GET')
+  }
+}
 
 const createExpenseBodySchema = z.object({
   participantId: z.string().optional(),

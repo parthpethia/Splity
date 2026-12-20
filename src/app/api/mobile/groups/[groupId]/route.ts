@@ -5,17 +5,15 @@ import {
   getActivities,
   getCategories,
   getGroup,
+  getGroupBalanceSnapshotsBatched,
+  getGroupExpenseCount,
   getGroupExpenses,
   getProfilesByUserIds,
   removeUserGroup,
   updateGroup,
   updateGroupSimplifyDebts,
 } from '@/lib/api'
-import {
-  getBalances,
-  getPairwiseReimbursements,
-  getSuggestedReimbursements,
-} from '@/lib/balances'
+import { getSuggestedReimbursements } from '@/lib/balances'
 import { getGroupAdminUserId, isGroupAdmin } from '@/lib/group-admin'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
@@ -41,7 +39,7 @@ const patchSchema = z.object({
 })
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ groupId: string }> },
 ) {
   const auth = await requireMobileUser()
@@ -49,6 +47,17 @@ export async function GET(
 
   try {
     const { groupId } = await context.params
+    const url = new URL(request.url)
+    const rawLimit = Number(url.searchParams.get('limit'))
+    const rawOffset = Number(url.searchParams.get('offset'))
+    const hasExplicitLimit =
+      url.searchParams.has('limit') && Number.isFinite(rawLimit)
+    const limit = hasExplicitLimit
+      ? Math.min(Math.max(Math.floor(rawLimit), 1), 200)
+      : 60
+    const offset =
+      Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0
+
     const group = await getGroup(groupId)
     if (!group) {
       return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
@@ -65,8 +74,17 @@ export async function GET(
 
     await ensureUserGroup(auth.user.id, groupId).catch(() => {})
 
-    const [expenses, activities, categories, profileMap] = await Promise.all([
-      getGroupExpenses(groupId),
+    const [
+      expenses,
+      totalExpenseCount,
+      snapshots,
+      activities,
+      categories,
+      profileMap,
+    ] = await Promise.all([
+      getGroupExpenses(groupId, { offset, length: limit }),
+      getGroupExpenseCount(groupId),
+      getGroupBalanceSnapshotsBatched([groupId]),
       getActivities(groupId, { offset: 0, length: 40 }),
       getCategories(),
       getProfilesByUserIds(group.participants.map((p) => p.userId)),
@@ -76,9 +94,10 @@ export async function GET(
       profileMap,
     )
 
-    const balances = getBalances(expenses)
+    const snapshot = snapshots.get(groupId)
+    const balances = snapshot?.balances ?? {}
     const simplifiedReimbursements = getSuggestedReimbursements(balances)
-    const pairwiseReimbursements = getPairwiseReimbursements(expenses)
+    const pairwiseReimbursements = snapshot?.pairwise ?? []
     const reimbursements = group.simplifyDebts
       ? simplifiedReimbursements
       : pairwiseReimbursements
@@ -88,18 +107,27 @@ export async function GET(
     )
     const myParticipantId = myParticipant?.id ?? null
 
+    // Reuse already-fetched expenses when the group fits in one page; otherwise
+    // fetch full expenses for exact stats across the entire group history.
+    const statsExpenses =
+      offset === 0 && expenses.length >= totalExpenseCount
+        ? expenses
+        : await getGroupExpenses(groupId)
+
     const stats = {
-      totalGroupSpending: getTotalGroupSpending(expenses),
+      totalGroupSpending: getTotalGroupSpending(statsExpenses),
       myPaid: myParticipantId
-        ? getTotalActiveUserPaidFor(myParticipantId, expenses)
+        ? getTotalActiveUserPaidFor(myParticipantId, statsExpenses)
         : 0,
       myShare: myParticipantId
-        ? getTotalActiveUserShare(myParticipantId, expenses)
+        ? getTotalActiveUserShare(myParticipantId, statsExpenses)
         : 0,
-      summary: getSpendingSummary(expenses),
-      byCategory: getSpendingByCategory(expenses),
-      byParticipant: getSpendingByParticipant(group.participants, expenses),
+      summary: getSpendingSummary(statsExpenses),
+      byCategory: getSpendingByCategory(statsExpenses),
+      byParticipant: getSpendingByParticipant(group.participants, statsExpenses),
     }
+
+    const hasMore = offset + expenses.length < totalExpenseCount
 
     return NextResponse.json({
       group,
@@ -108,6 +136,9 @@ export async function GET(
       adminUserId: getGroupAdminUserId(group),
       myParticipantId,
       expenses,
+      totalExpenseCount,
+      hasMore,
+      nextOffset: offset + expenses.length,
       balances,
       reimbursements,
       simplifiedReimbursements,

@@ -1,12 +1,10 @@
 import {
   buildParticipantProfileMap,
   getGroup,
-  getGroupExpenses,
+  getGroupBalanceSnapshotsBatched,
   getProfilesByUserIds,
 } from '@/lib/api'
 import {
-  getBalances,
-  getPairwiseReimbursements,
   getPublicBalances,
   getSuggestedReimbursements,
 } from '@/lib/balances'
@@ -16,14 +14,15 @@ import { z } from 'zod'
 export const listGroupBalancesProcedure = protectedProcedure
   .input(z.object({ groupId: z.string().min(1) }))
   .query(async ({ input: { groupId } }) => {
-    const [group, expenses] = await Promise.all([
+    const [group, snapshots] = await Promise.all([
       getGroup(groupId),
-      getGroupExpenses(groupId),
+      getGroupBalanceSnapshotsBatched([groupId]),
     ])
+    const snapshot = snapshots.get(groupId)
     const simplifyDebts = group?.simplifyDebts ?? true
-    const balances = getBalances(expenses)
+    const balances = snapshot?.balances ?? {}
     const simplifiedReimbursements = getSuggestedReimbursements(balances)
-    const pairwiseReimbursements = getPairwiseReimbursements(expenses)
+    const pairwiseReimbursements = snapshot?.pairwise ?? []
     const reimbursements = simplifyDebts
       ? simplifiedReimbursements
       : pairwiseReimbursements

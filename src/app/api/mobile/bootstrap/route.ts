@@ -3,7 +3,6 @@ import {
   getCategories,
   getProfilesByUserIds,
   getUserDashboardGroups,
-  linkUserInvitesByEmail,
   listFriends,
 } from '@/lib/api'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
@@ -15,11 +14,6 @@ export async function GET() {
 
   try {
     const { user } = auth
-    if (user.email) {
-      await linkUserInvitesByEmail(user.id, user.email).catch((err) => {
-        console.error('[Mobile Bootstrap] Invite link error:', err)
-      })
-    }
 
     const [groups, friends, categories, activities, profileMap] = await Promise.all([
       getUserDashboardGroups(user.id),
@@ -30,19 +24,24 @@ export async function GET() {
     ])
     const myProfile = profileMap.get(user.id)
 
-    return NextResponse.json({
-      user: {
-        ...user,
-        fullName: myProfile?.fullName ?? user.fullName,
-        avatarUrl: myProfile?.avatarUrl ?? null,
-        upiId: myProfile?.upiId ?? null,
-        phoneNumber: myProfile?.phoneNumber ?? null,
+    return NextResponse.json(
+      {
+        user: {
+          ...user,
+          fullName: myProfile?.fullName ?? user.fullName,
+          avatarUrl: myProfile?.avatarUrl ?? null,
+          upiId: myProfile?.upiId ?? null,
+          phoneNumber: myProfile?.phoneNumber ?? null,
+        },
+        groups,
+        friends,
+        categories,
+        activities,
       },
-      groups,
-      friends,
-      categories,
-      activities,
-    })
+      {
+        headers: { 'Cache-Control': 'private, no-store' },
+      },
+    )
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Bootstrap')
   }

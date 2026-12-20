@@ -2,6 +2,7 @@ import { getProfilesByUserIds, linkUserInvitesByEmail } from '@/lib/api'
 import { mobileErrorResponse } from '@/lib/mobile-api'
 import { looksLikePhoneInput, normalizePhoneNumber } from '@/lib/phone'
 import { prisma } from '@/lib/prisma'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { requireSupabaseConfig } from '@/lib/supabase/config'
 import { createClient } from '@supabase/supabase-js'
@@ -109,6 +110,22 @@ function createAnonSupabaseClient() {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request)
+  const rate = await checkRateLimit({
+    key: `mobile_auth:${ip}`,
+    limit: 20,
+    windowSec: 60,
+  })
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many authentication attempts. Please try again shortly.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSec) },
+      },
+    )
+  }
+
   try {
     const body = await request.json()
     const parsed = requestSchema.parse(body)

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.splity.android.data.model.AuthSession
 import app.splity.android.data.model.AuthenticatedUser
+import app.splity.android.data.model.BootstrapResponse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -31,9 +32,15 @@ class SessionStore(private val context: Context) {
         val USER_PHONE_NUMBER = stringPreferencesKey("user_phone_number")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SAVED_UPI_MAP = stringPreferencesKey("saved_upi_map")
+        val BOOTSTRAP_CACHE_USER_ID = stringPreferencesKey("bootstrap_cache_user_id")
+        val BOOTSTRAP_CACHE_JSON = stringPreferencesKey("bootstrap_cache_json")
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
 
     val sessionFlow: Flow<AuthSession?> = context.dataStore.data.map { prefs ->
         val access = prefs[Keys.ACCESS_TOKEN] ?: return@map null
@@ -121,6 +128,24 @@ class SessionStore(private val context: Context) {
             prefs.remove(Keys.USER_AVATAR_URL)
             prefs.remove(Keys.USER_UPI_ID)
             prefs.remove(Keys.USER_PHONE_NUMBER)
+            prefs.remove(Keys.BOOTSTRAP_CACHE_USER_ID)
+            prefs.remove(Keys.BOOTSTRAP_CACHE_JSON)
+        }
+    }
+
+    suspend fun getCachedBootstrap(userId: String): BootstrapResponse? {
+        val prefs = context.dataStore.data.first()
+        if (prefs[Keys.BOOTSTRAP_CACHE_USER_ID] != userId) return null
+        val raw = prefs[Keys.BOOTSTRAP_CACHE_JSON] ?: return null
+        return runCatching { json.decodeFromString(BootstrapResponse.serializer(), raw) }.getOrNull()
+    }
+
+    suspend fun saveBootstrapCache(userId: String, response: BootstrapResponse) {
+        val encoded = runCatching { json.encodeToString(BootstrapResponse.serializer(), response) }.getOrNull()
+            ?: return
+        context.dataStore.edit { prefs ->
+            prefs[Keys.BOOTSTRAP_CACHE_USER_ID] = userId
+            prefs[Keys.BOOTSTRAP_CACHE_JSON] = encoded
         }
     }
 

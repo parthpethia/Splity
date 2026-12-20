@@ -41,8 +41,24 @@ function createPrismaClient() {
     ? normalizeSupabaseUrl(rawConnectionString)
     : { connectionString: undefined, isSupabaseHost: false }
 
+  const isServerless = Boolean(
+    process.env['VERCEL'] || process.env['AWS_LAMBDA_FUNCTION_NAME'],
+  )
+  const parsedPoolMax = Number(process.env['PG_POOL_MAX'])
+  const poolMax =
+    Number.isFinite(parsedPoolMax) && parsedPoolMax > 0
+      ? Math.floor(parsedPoolMax)
+      : isServerless
+        ? 4
+        : 10
+
   const adapter = new PrismaPg({
     connectionString: normalized.connectionString,
+    max: poolMax,
+    idleTimeoutMillis: 15_000,
+    connectionTimeoutMillis: 10_000,
+    maxUses: 7500,
+    allowExitOnIdle: isServerless,
     ...(normalized.isSupabaseHost
       ? { ssl: { rejectUnauthorized: false } }
       : {}),

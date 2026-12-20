@@ -98,40 +98,72 @@ import app.splity.android.ui.theme.SplitsyPink
 import app.splity.android.ui.theme.SplitsySpectrumColors
 import app.splity.android.ui.theme.SplitsyTeal
 import app.splity.android.ui.theme.SplitsyViolet
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 private object AvatarBitmapCache {
-    private val cache = LruCache<String, ImageBitmap>(64)
+    private val maxCacheBytes =
+        (Runtime.getRuntime().maxMemory() / 16L)
+            .toInt()
+            .coerceIn(4 * 1024 * 1024, 24 * 1024 * 1024)
 
-    fun get(key: String): ImageBitmap? = cache.get(key)
+    private val cache = object : LruCache<String, Bitmap>(maxCacheBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 
-    fun put(key: String, bitmap: ImageBitmap) {
-        cache.put(key, bitmap)
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+
+    fun get(key: String): ImageBitmap? = cache.get(key)?.asImageBitmap()
+
+    suspend fun getOrDecode(key: String, loader: () -> Bitmap?): ImageBitmap? {
+        get(key)?.let { return it }
+        val newDeferred = CompletableDeferred<ImageBitmap?>()
+        val existing = inFlight.putIfAbsent(key, newDeferred)
+        if (existing != null) {
+            return existing.await()
+        }
+        return try {
+            val bitmap = loader()
+            if (bitmap != null) {
+                cache.put(key, bitmap)
+            }
+            val result = bitmap?.asImageBitmap()
+            newDeferred.complete(result)
+            result
+        } catch (t: Throwable) {
+            newDeferred.complete(null)
+            null
+        } finally {
+            inFlight.remove(key)
+        }
     }
 }
 
 private suspend fun loadAvatarBitmap(avatarUrl: String): ImageBitmap? =
     withContext(Dispatchers.IO) {
-        AvatarBitmapCache.get(avatarUrl)?.let { return@withContext it }
-        val decoded: Bitmap? = runCatching {
-            if (avatarUrl.startsWith("data:image", ignoreCase = true)) {
-                val base64Idx = avatarUrl.indexOf("base64,")
-                if (base64Idx < 0) return@runCatching null
-                val payload = avatarUrl.substring(base64Idx + 7)
-                val bytes = Base64.decode(payload, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } else if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
-                URL(avatarUrl).openStream().use { BitmapFactory.decodeStream(it) }
-            } else {
-                null
-            }
-        }.getOrNull()
-
-        decoded?.asImageBitmap()?.also {
-            AvatarBitmapCache.put(avatarUrl, it)
+        AvatarBitmapCache.getOrDecode(avatarUrl) {
+            runCatching {
+                if (avatarUrl.startsWith("data:image", ignoreCase = true)) {
+                    val base64Idx = avatarUrl.indexOf("base64,")
+                    if (base64Idx < 0) return@runCatching null
+                    val payload = avatarUrl.substring(base64Idx + 7)
+                    val bytes = Base64.decode(payload, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } else if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
+                    val conn = URL(avatarUrl).openConnection().apply {
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        useCaches = true
+                    }
+                    conn.getInputStream().use { BitmapFactory.decodeStream(it) }
+                } else {
+                    null
+                }
+            }.getOrNull()
         }
     }
 

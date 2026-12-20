@@ -67,7 +67,19 @@ class MainViewModel(
                 _uiState.value = _uiState.value.copy(isCheckingAuth = false)
                 if (currentSession != null) {
                     if (_uiState.value.groups.isEmpty() && !_uiState.value.isBootstrapping) {
-                        loadBootstrap(initial = true)
+                        val cached = sessionStore.getCachedBootstrap(currentSession.user.id)
+                        if (cached != null) {
+                            _uiState.value = _uiState.value.copy(
+                                isBootstrapping = false,
+                                groups = cached.groups,
+                                friends = cached.friends,
+                                categories = cached.categories,
+                                activities = cached.activities,
+                            )
+                            loadBootstrap(initial = false)
+                        } else {
+                            loadBootstrap(initial = true)
+                        }
                     }
                 } else {
                     _uiState.value = MainUiState(isCheckingAuth = false)
@@ -203,6 +215,7 @@ class MainViewModel(
             runCatching { apiClient.bootstrap() }
                 .onSuccess { data ->
                     sessionStore.updateUser(data.user)
+                    sessionStore.saveBootstrapCache(data.user.id, data)
                     _uiState.value = _uiState.value.copy(
                         isBootstrapping = false,
                         isRefreshing = false,

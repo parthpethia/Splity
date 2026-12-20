@@ -19,6 +19,6 @@ class SplityApp : Application() {
         SplityLogger.i("App", "SplityApp initialized (API: ${BuildConfig.PROD_API_BASE_URL})")
         sessionStore = SessionStore(this)
         authClient = SupabaseAuthClient()
-        apiClient = SplityApiClient(sessionStore, authClient)
+        apiClient = SplityApiClient(sessionStore, authClient, cacheDir)
     }
 }

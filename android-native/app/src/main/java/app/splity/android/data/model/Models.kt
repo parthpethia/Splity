@@ -334,6 +334,9 @@ data class GroupScreenResponse(
     val adminUserId: String? = null,
     val myParticipantId: String? = null,
     val expenses: List<ExpenseDto> = emptyList(),
+    val totalExpenseCount: Int = 0,
+    val hasMore: Boolean = false,
+    val nextOffset: Int = 0,
     val balances: Map<String, BalanceEntryDto> = emptyMap(),
     val reimbursements: List<ReimbursementDto> = emptyList(),
     val simplifiedReimbursements: List<ReimbursementDto> = emptyList(),
@@ -404,6 +407,14 @@ data class CreateExpenseRequest(
 @Serializable
 data class ExpenseIdResponse(
     val expenseId: String,
+)
+
+@Serializable
+data class PaginatedExpensesResponse(
+    val expenses: List<ExpenseDto> = emptyList(),
+    val totalExpenseCount: Int = 0,
+    val hasMore: Boolean = false,
+    val nextOffset: Int = 0,
 )
 
 @Serializable

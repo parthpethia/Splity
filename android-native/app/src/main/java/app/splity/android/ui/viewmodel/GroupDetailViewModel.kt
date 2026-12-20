@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 data class GroupDetailUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    val isLoadingMoreExpenses: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
     val data: GroupScreenResponse? = null,
@@ -58,6 +59,33 @@ class GroupDetailViewModel(
                         isRefreshing = false,
                         error = err.message ?: "Failed to load group.",
                     )
+                }
+        }
+    }
+
+    fun loadMoreExpenses(groupId: String) {
+        val current = _uiState.value.data ?: return
+        if (!current.hasMore || _uiState.value.isLoadingMoreExpenses) return
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingMoreExpenses = true)
+            val offset = if (current.nextOffset > 0) current.nextOffset else current.expenses.size
+            runCatching { apiClient.getGroupExpensesPage(groupId, offset = offset, limit = 40) }
+                .onSuccess { page ->
+                    val existingIds = current.expenses.map { it.id }.toSet()
+                    val merged = current.expenses + page.expenses.filter { it.id !in existingIds }
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingMoreExpenses = false,
+                        data = current.copy(
+                            expenses = merged,
+                            totalExpenseCount = page.totalExpenseCount,
+                            hasMore = page.hasMore,
+                            nextOffset = page.nextOffset,
+                        ),
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(isLoadingMoreExpenses = false)
                 }
         }
     }

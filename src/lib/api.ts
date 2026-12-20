@@ -5,7 +5,12 @@ import {
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
-import { getBalances, getPairwiseReimbursements } from '@/lib/balances'
+import {
+  Balances,
+  getBalances,
+  getPairwiseReimbursements,
+  Reimbursement,
+} from '@/lib/balances'
 import { sendFriendInviteEmail, sendGroupInviteEmail } from '@/lib/email'
 import { canManageSettlement, isGroupAdmin } from '@/lib/group-admin'
 import { prisma } from '@/lib/prisma'
@@ -15,6 +20,129 @@ import { ExpenseFormValues, FriendFormValues, GroupFormValues } from '@/lib/sche
 
 // Re-exported for backwards compatibility with existing server-side importers.
 export { randomId }
+
+const IS_TEST_ENV = process.env['NODE_ENV'] === 'test'
+const CATEGORIES_CACHE_TTL_MS = 10 * 60 * 1000
+const RECURRING_CHECK_COOLDOWN_MS = 60 * 1000
+
+type CachedCategoriesEntry = {
+  value: Awaited<ReturnType<typeof prisma.category.findMany>>
+  expiresAtMs: number
+}
+
+let categoriesCache: CachedCategoriesEntry | null = null
+const recurringCheckCooldown = new Map<string, number>()
+
+function clearRecurringCooldown(groupId: string) {
+  recurringCheckCooldown.delete(groupId)
+}
+
+export async function invalidateGroupBalanceCache(groupId: string) {
+  try {
+    const cacheRepo = (
+      prisma as unknown as {
+        groupBalanceCache?: { deleteMany?: (args: unknown) => Promise<unknown> }
+      }
+    ).groupBalanceCache
+    if (typeof cacheRepo?.deleteMany === 'function') {
+      await cacheRepo.deleteMany({ where: { groupId } })
+    }
+  } catch {
+    // Non-fatal in mocked unit tests or if cache table is absent.
+  }
+}
+
+export type GroupBalanceSnapshot = {
+  balances: Balances
+  pairwise: Reimbursement[]
+}
+
+export async function getGroupBalanceSnapshotsBatched(
+  groupIds: string[],
+): Promise<Map<string, GroupBalanceSnapshot>> {
+  const uniqueIds = Array.from(new Set(groupIds.filter(Boolean)))
+  const result = new Map<string, GroupBalanceSnapshot>()
+  if (uniqueIds.length === 0) return result
+
+  const cacheRepo = (
+    prisma as unknown as {
+      groupBalanceCache?: {
+        findMany?: (args: {
+          where: { groupId: { in: string[] } }
+        }) => Promise<
+          {
+            groupId: string
+            balancesJson: unknown
+            pairwiseJson: unknown
+          }[]
+        >
+        upsert?: (args: unknown) => Promise<unknown>
+      }
+    }
+  ).groupBalanceCache
+
+  const missedIds: string[] = []
+  if (!IS_TEST_ENV && typeof cacheRepo?.findMany === 'function') {
+    try {
+      const cachedRows = await cacheRepo.findMany({
+        where: { groupId: { in: uniqueIds } },
+      })
+      const cachedMap = new Map(cachedRows.map((row) => [row.groupId, row]))
+      for (const id of uniqueIds) {
+        const hit = cachedMap.get(id)
+        if (hit && hit.balancesJson && Array.isArray(hit.pairwiseJson)) {
+          result.set(id, {
+            balances: hit.balancesJson as Balances,
+            pairwise: hit.pairwiseJson as Reimbursement[],
+          })
+        } else {
+          missedIds.push(id)
+        }
+      }
+    } catch {
+      missedIds.push(...uniqueIds)
+    }
+  } else {
+    missedIds.push(...uniqueIds)
+  }
+
+  if (missedIds.length > 0) {
+    const expensesByGroup = await getExpensesForGroupsBatched(missedIds)
+    const upserts: Promise<unknown>[] = []
+
+    for (const id of missedIds) {
+      const expenses = expensesByGroup.get(id) ?? []
+      const balances = getBalances(expenses)
+      const pairwise = getPairwiseReimbursements(expenses)
+      result.set(id, { balances, pairwise })
+
+      if (!IS_TEST_ENV && typeof cacheRepo?.upsert === 'function') {
+        upserts.push(
+          cacheRepo
+            .upsert({
+              where: { groupId: id },
+              create: {
+                groupId: id,
+                balancesJson: balances as unknown as Prisma.InputJsonValue,
+                pairwiseJson: pairwise as unknown as Prisma.InputJsonValue,
+              },
+              update: {
+                balancesJson: balances as unknown as Prisma.InputJsonValue,
+                pairwiseJson: pairwise as unknown as Prisma.InputJsonValue,
+              },
+            })
+            .catch(() => {}),
+        )
+      }
+    }
+
+    if (upserts.length > 0) {
+      await Promise.allSettled(upserts)
+    }
+  }
+
+  return result
+}
 
 async function resolveParticipantIdentity(params: {
   name: string
@@ -252,7 +380,7 @@ export async function createExpense(
     groupId,
   )
 
-  return prisma.expense.create({
+  const created = await prisma.expense.create({
     data: {
       id: expenseId,
       groupId,
@@ -310,6 +438,9 @@ export async function createExpense(
         : {}),
     },
   })
+  clearRecurringCooldown(groupId)
+  await invalidateGroupBalanceCache(groupId)
+  return created
 }
 
 export async function deleteExpense(
@@ -346,6 +477,8 @@ export async function deleteExpense(
     where: { id: existingExpense.id },
     include: { paidFor: true, paidBy: true },
   })
+  clearRecurringCooldown(groupId)
+  await invalidateGroupBalanceCache(groupId)
 }
 
 // Instead of deleting a group and all its data right away, it is scheduled for
@@ -541,7 +674,7 @@ export async function updateExpense(
     updatedAnchorDay,
   )
 
-  return prisma.expense.update({
+  const updatedExpense = await prisma.expense.update({
     where: { id: expenseId },
     data: {
       expenseDate: expenseFormValues.expenseDate,
@@ -636,6 +769,9 @@ export async function updateExpense(
         : {}),
     },
   })
+  clearRecurringCooldown(groupId)
+  await invalidateGroupBalanceCache(groupId)
+  return updatedExpense
 }
 
 export async function updateGroup(
@@ -787,6 +923,7 @@ export async function updateGroup(
     )
   }
 
+  await invalidateGroupBalanceCache(groupId)
   return updated
 }
 
@@ -798,7 +935,17 @@ export async function getGroup(groupId: string) {
 }
 
 export async function getCategories() {
-  return prisma.category.findMany()
+  if (!IS_TEST_ENV && categoriesCache && categoriesCache.expiresAtMs > Date.now()) {
+    return categoriesCache.value
+  }
+  const categories = await prisma.category.findMany()
+  if (!IS_TEST_ENV) {
+    categoriesCache = {
+      value: categories,
+      expiresAtMs: Date.now() + CATEGORIES_CACHE_TTL_MS,
+    }
+  }
+  return categories
 }
 
 export async function getGroupExpenses(
@@ -997,8 +1144,25 @@ export async function logActivity(
   })
 }
 
-async function createRecurringExpenses(groupIds?: string[]) {
-  if (groupIds && groupIds.length === 0) return
+export async function processDueRecurringExpenses() {
+  return createRecurringExpenses(undefined, { force: true })
+}
+
+async function createRecurringExpenses(
+  groupIds?: string[],
+  options?: { force?: boolean },
+): Promise<number> {
+  if (groupIds && groupIds.length === 0) return 0
+
+  const nowMs = Date.now()
+  let targetGroupIds = groupIds
+  if (!IS_TEST_ENV && !options?.force && groupIds && groupIds.length > 0) {
+    targetGroupIds = groupIds.filter((id) => {
+      const lastChecked = recurringCheckCooldown.get(id)
+      return !lastChecked || nowMs - lastChecked > RECURRING_CHECK_COOLDOWN_MS
+    })
+    if (targetGroupIds.length === 0) return 0
+  }
 
   const localDate = new Date() // Current local date
   const utcDateFromLocal = new Date(
@@ -1015,8 +1179,8 @@ async function createRecurringExpenses(groupIds?: string[]) {
   const recurringExpenseLinksWithExpensesToCreate =
     await prisma.recurringExpenseLink.findMany({
       where: {
-        ...(groupIds && groupIds.length > 0
-          ? { groupId: { in: groupIds } }
+        ...(targetGroupIds && targetGroupIds.length > 0
+          ? { groupId: { in: targetGroupIds } }
           : {}),
         nextExpenseCreatedAt: null,
         nextExpenseDate: {
@@ -1034,6 +1198,18 @@ async function createRecurringExpenses(groupIds?: string[]) {
         },
       },
     })
+
+  if (!IS_TEST_ENV && targetGroupIds && targetGroupIds.length > 0) {
+    for (const id of targetGroupIds) {
+      recurringCheckCooldown.set(id, nowMs)
+    }
+    if (recurringCheckCooldown.size > 5000) {
+      recurringCheckCooldown.clear()
+    }
+  }
+
+  let createdCount = 0
+  const touchedGroupIds = new Set<string>()
 
   for (const recurringExpenseLink of recurringExpenseLinksWithExpensesToCreate) {
     let newExpenseDate = recurringExpenseLink.nextExpenseDate
@@ -1164,12 +1340,22 @@ async function createRecurringExpenses(groupIds?: string[]) {
       // If the new expense failed to be created, break out of the while-loop
       if (newExpense === null) break
 
+      createdCount += 1
+      touchedGroupIds.add(currentExpenseRecord.groupId)
       // Set the values for the next iteration of the for-loop in case multiple recurring Expenses need to be created
       currentExpenseRecord = newExpense
       currentReccuringExpenseLinkId = newRecurringExpenseLinkId
       newExpenseDate = newRecurringExpenseNextExpenseDate
     }
   }
+
+  if (touchedGroupIds.size > 0) {
+    await Promise.allSettled(
+      Array.from(touchedGroupIds).map((gid) => invalidateGroupBalanceCache(gid)),
+    )
+  }
+
+  return createdCount
 }
 
 function createPayloadForNewRecurringExpenseLink(
@@ -1483,15 +1669,15 @@ export async function getUserDashboardGroups(
   const linkedGroupIds = groups
     .filter((g) => g.participants.some((p) => p.userId === userId))
     .map((g) => g.id)
-  const expensesByGroup = await getExpensesForGroupsBatched(linkedGroupIds)
+  const balanceSnapshots =
+    await getGroupBalanceSnapshotsBatched(linkedGroupIds)
 
   return groups.map((group) => {
     const ug = userGroupMap.get(group.id)
     const myParticipant = group.participants.find((p) => p.userId === userId)
     let myBalance: number | null = null
     if (myParticipant) {
-      const expenses = expensesByGroup.get(group.id) ?? []
-      const balances = getBalances(expenses)
+      const balances = balanceSnapshots.get(group.id)?.balances ?? {}
       myBalance = balances[myParticipant.id]?.total ?? 0
     }
     return {
@@ -1889,25 +2075,11 @@ function getBilateralFromPairwise(
 }
 
 export async function listFriends(userId: string) {
-  // Ensure any incoming friend links pointing to `userId` have reciprocal
-  // rows so both friends see each other symmetrically.
-  const incomingLinks = await prisma.friend.findMany({
-    where: { friendUserId: userId },
-    select: { userId: true, directGroupId: true },
-  })
-  if (incomingLinks.length > 0) {
-    await Promise.allSettled(
-      incomingLinks.map((inc) =>
-        ensureReciprocalFriend({
-          sourceUserId: inc.userId,
-          targetUserId: userId,
-          directGroupId: inc.directGroupId,
-        }),
-      ),
-    )
-  }
-
-  const [friends, sharedGroups] = await Promise.all([
+  const [incomingLinks, initialFriends, sharedGroups] = await Promise.all([
+    prisma.friend.findMany({
+      where: { friendUserId: userId },
+      select: { userId: true, directGroupId: true },
+    }),
     prisma.friend.findMany({
       where: { userId },
       orderBy: { name: 'asc' },
@@ -1921,18 +2093,41 @@ export async function listFriends(userId: string) {
     }),
   ])
 
+  let friends = initialFriends
+  const existingFriendUserIds = new Set(
+    friends.map((f) => f.friendUserId).filter((id): id is string => Boolean(id)),
+  )
+  const missingIncoming = incomingLinks.filter(
+    (inc) => inc.userId !== userId && !existingFriendUserIds.has(inc.userId),
+  )
+  if (missingIncoming.length > 0) {
+    await Promise.allSettled(
+      missingIncoming.map((inc) =>
+        ensureReciprocalFriend({
+          sourceUserId: inc.userId,
+          targetUserId: userId,
+          directGroupId: inc.directGroupId,
+        }),
+      ),
+    )
+    friends = await prisma.friend.findMany({
+      where: { userId },
+      orderBy: { name: 'asc' },
+    })
+  }
+
   const directGroupIds = friends
     .map((f) => f.directGroupId)
     .filter((id): id is string => Boolean(id))
 
-  const [directGroups, expensesByGroup, friendProfiles] = await Promise.all([
+  const [directGroups, balanceSnapshots, friendProfiles] = await Promise.all([
     directGroupIds.length > 0
       ? prisma.group.findMany({
           where: { id: { in: directGroupIds } },
           include: { participants: true },
         })
       : Promise.resolve([]),
-    getExpensesForGroupsBatched([
+    getGroupBalanceSnapshotsBatched([
       ...directGroupIds,
       ...sharedGroups.map((g) => g.id),
     ]),
@@ -1953,11 +2148,10 @@ export async function listFriends(userId: string) {
   for (const group of sharedGroups) {
     const me = group.participants.find((p) => p.userId === userId)
     if (!me) continue
-    const expenses = expensesByGroup.get(group.id) ?? []
     sharedGroupPairs.set(group.id, {
       group,
       myParticipantId: me.id,
-      pairwise: getPairwiseReimbursements(expenses),
+      pairwise: balanceSnapshots.get(group.id)?.pairwise ?? [],
     })
   }
 
@@ -1995,8 +2189,7 @@ export async function listFriends(userId: string) {
       if (directGroup) {
         const me = directGroup.participants.find((p) => p.userId === userId)
         if (me) {
-          const expenses = expensesByGroup.get(directGroup.id) ?? []
-          const balances = getBalances(expenses)
+          const balances = balanceSnapshots.get(directGroup.id)?.balances ?? {}
           const net = balances[me.id]?.total ?? 0
           addBucket(
             directBuckets,
@@ -2055,9 +2248,14 @@ export async function getFriendDetails(userId: string, friendId: string) {
   })
   if (!friend) return null
 
-  const [directGroup, directExpenses, sharedGroups] = await Promise.all([
+  const [directGroup, directExpenses, directSnapshot, sharedGroups] = await Promise.all([
     friend.directGroupId ? getGroup(friend.directGroupId) : Promise.resolve(null),
-    friend.directGroupId ? getGroupExpenses(friend.directGroupId) : Promise.resolve([]),
+    friend.directGroupId
+      ? getGroupExpenses(friend.directGroupId, { length: 100, sort: 'date_desc' })
+      : Promise.resolve([]),
+    friend.directGroupId
+      ? getGroupBalanceSnapshotsBatched([friend.directGroupId])
+      : Promise.resolve(new Map<string, GroupBalanceSnapshot>()),
     prisma.group.findMany({
       where: {
         isDirect: false,
@@ -2091,7 +2289,7 @@ export async function getFriendDetails(userId: string, friendId: string) {
   if (directGroup) {
     const me = directGroup.participants.find((p) => p.userId === userId)
     if (me) {
-      const balances = getBalances(directExpenses)
+      const balances = directSnapshot.get(directGroup.id)?.balances ?? {}
       directBalance = balances[me.id]?.total ?? 0
       addBucket(directGroup.currency, directGroup.currencyCode, directBalance)
     }
@@ -2120,15 +2318,14 @@ export async function getFriendDetails(userId: string, friendId: string) {
     }
   }
 
-  const sharedExpensesByGroup = await getExpensesForGroupsBatched(
+  const sharedSnapshots = await getGroupBalanceSnapshotsBatched(
     matchingSharedGroups.map((m) => m.group.id),
   )
-  // Also fetch full metadata (title, expenseDate, category) for shared expenses involving both
+  // Also fetch recent metadata (title, expenseDate, category) for shared expenses involving both
   const sharedGroupSummaries = await Promise.all(
     matchingSharedGroups.map(
       async ({ group, myParticipantId, friendParticipantId }) => {
-        const batchedExpenses = sharedExpensesByGroup.get(group.id) ?? []
-        const pairwise = getPairwiseReimbursements(batchedExpenses)
+        const pairwise = sharedSnapshots.get(group.id)?.pairwise ?? []
         const netBalance = getBilateralFromPairwise(
           pairwise,
           myParticipantId,
@@ -2317,23 +2514,41 @@ export async function linkUserInvitesByEmail(userId: string, email: string) {
       select: { groupId: true },
     })
     const alreadyInGroup = new Set(existingMembership.map((p) => p.groupId))
+    const toLink = unlinkedParticipants.filter((p) => {
+      if (alreadyInGroup.has(p.groupId)) return false
+      alreadyInGroup.add(p.groupId)
+      return true
+    })
 
-    for (const participant of unlinkedParticipants) {
-      if (alreadyInGroup.has(participant.groupId)) continue
-      alreadyInGroup.add(participant.groupId)
-      await prisma.participant.update({
-        where: { id: participant.id },
+    if (toLink.length > 0) {
+      await prisma.participant.updateMany({
+        where: { id: { in: toLink.map((p) => p.id) }, userId: null },
         data: { userId },
       })
-      await ensureUserGroup(userId, participant.groupId)
-      linkedParticipants += 1
+      await prisma.userGroup.createMany({
+        data: toLink.map((p) => ({
+          id: randomId(),
+          userId,
+          groupId: p.groupId,
+        })),
+        skipDuplicates: true,
+      })
+      linkedParticipants = toLink.length
     }
   }
 
-  for (const f of matchedFriends) {
-    if (f.directGroupId) {
-      await ensureUserGroup(userId, f.directGroupId)
-    }
+  const directGroupIdsToEnsure = matchedFriends
+    .map((f) => f.directGroupId)
+    .filter((gid): gid is string => Boolean(gid))
+  if (directGroupIdsToEnsure.length > 0) {
+    await prisma.userGroup.createMany({
+      data: directGroupIdsToEnsure.map((groupId) => ({
+        id: randomId(),
+        userId,
+        groupId,
+      })),
+      skipDuplicates: true,
+    })
   }
 
   return {

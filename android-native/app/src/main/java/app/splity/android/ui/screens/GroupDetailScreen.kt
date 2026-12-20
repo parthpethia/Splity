@@ -110,10 +110,12 @@ fun GroupDetailScreen(
     data: GroupScreenResponse?,
     isLoading: Boolean,
     isRefreshing: Boolean,
+    isLoadingMoreExpenses: Boolean = false,
     error: String?,
     savedUpiMap: Map<String, String>,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onLoadMoreExpenses: () -> Unit = {},
     onAddExpense: () -> Unit,
     onOpenExpense: (String) -> Unit,
     onClaimParticipant: (String?) -> Unit,
@@ -390,6 +392,24 @@ fun GroupDetailScreen(
                                     onClick = { onOpenExpense(exp.id) },
                                 )
                             }
+                            if (data.hasMore && search.isBlank() && expenseFilter == ExpenseFilter.ALL) {
+                                item {
+                                    OutlinedButton(
+                                        onClick = onLoadMoreExpenses,
+                                        enabled = !isLoadingMoreExpenses,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Text(
+                                            if (isLoadingMoreExpenses) {
+                                                "Loading older expenses..."
+                                            } else {
+                                                "Load older expenses (${data.expenses.size} of ${data.totalExpenseCount})"
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -442,19 +462,17 @@ fun GroupDetailScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 modifier = Modifier.weight(1f),
                                             ) {
-                                                val fromP = group.participants.find { it.id == r.from }
-                                                val toP = group.participants.find { it.id == r.to }
                                                 AvatarBadge(
                                                     name = fromName,
                                                     size = 24.dp,
-                                                    avatarUrl = fromP?.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                                    avatarUrl = data.participantProfiles[r.from]?.avatarUrl,
                                                 )
                                                 Text(fromName, style = MaterialTheme.typography.titleMedium)
                                                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "owes", modifier = Modifier.size(16.dp))
                                                 AvatarBadge(
                                                     name = toName,
                                                     size = 24.dp,
-                                                    avatarUrl = toP?.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                                    avatarUrl = data.participantProfiles[r.to]?.avatarUrl,
                                                 )
                                                 Text(toName, style = MaterialTheme.typography.titleMedium)
                                             }
@@ -550,7 +568,7 @@ fun GroupDetailScreen(
                                         AvatarBadge(
                                             name = p.name,
                                             size = 38.dp,
-                                            avatarUrl = p.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                            avatarUrl = data.participantProfiles[p.id]?.avatarUrl,
                                         )
                                         Text(
                                             text = if (p.id == myParticipantId) "${p.name} (You)" else p.name,
@@ -784,7 +802,7 @@ fun GroupDetailScreen(
                             AvatarBadge(
                                 name = p.name,
                                 size = 34.dp,
-                                avatarUrl = p.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                                avatarUrl = data.participantProfiles[p.id]?.avatarUrl,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -859,7 +877,7 @@ fun GroupDetailScreen(
         val fromName = fromParticipant?.name ?: "Member"
         val toParticipant = group.participants.find { it.id == target.to }
         val toName = toParticipant?.name ?: "Member"
-        val profileUpi = toParticipant?.userId?.let { data.participantProfiles[it]?.upiId }
+        val profileUpi = data.participantProfiles[target.to]?.upiId
         val upiKey = toParticipant?.email ?: toName
         var upiId by remember(target, profileUpi) {
             mutableStateOf(profileUpi ?: savedUpiMap[upiKey.lowercase()] ?: "")
@@ -884,7 +902,7 @@ fun GroupDetailScreen(
                     AvatarBadge(
                         name = toName,
                         size = 44.dp,
-                        avatarUrl = toParticipant?.userId?.let { data.participantProfiles[it]?.avatarUrl },
+                        avatarUrl = data.participantProfiles[target.to]?.avatarUrl,
                     )
                     Column {
                         Text("Settle Up", style = MaterialTheme.typography.titleLarge)
@@ -979,7 +997,7 @@ fun GroupDetailScreen(
 
         ModalBottomSheet(onDismissRequest = { showCustomSettle = false }) {
             val selectedToParticipant = participants.find { it.id == toId }
-            val customPayeeUpi = selectedToParticipant?.userId?.let { data.participantProfiles[it]?.upiId }
+            val customPayeeUpi = data.participantProfiles[toId]?.upiId
             val customMinor = majorStringToMinor(amountStr, group.currencyCode)?.toInt()
 
             Column(

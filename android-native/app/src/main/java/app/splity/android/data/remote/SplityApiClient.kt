@@ -21,6 +21,7 @@ import app.splity.android.data.model.GroupScreenResponse
 import app.splity.android.data.model.InviteParticipantRequest
 import app.splity.android.data.model.MobileAuthRequest
 import app.splity.android.data.model.MobileAuthResponse
+import app.splity.android.data.model.PaginatedExpensesResponse
 import app.splity.android.data.model.PatchGroupRequest
 import app.splity.android.data.model.SendInviteResponse
 import app.splity.android.data.model.UpdateProfileRequest
@@ -32,11 +33,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import okhttp3.Cache
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class UnauthorizedException(message: String = "Session expired. Please sign in again.") :
@@ -45,6 +49,7 @@ class UnauthorizedException(message: String = "Session expired. Please sign in a
 class SplityApiClient(
     private val sessionStore: SessionStore,
     private val authClient: SupabaseAuthClient,
+    cacheDir: File? = null,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -57,6 +62,12 @@ class SplityApiClient(
 
     private val client = OkHttpClient.Builder()
         .dns(ResilientDns)
+        .connectionPool(ConnectionPool(6, 5, TimeUnit.MINUTES))
+        .apply {
+            if (cacheDir != null) {
+                cache(Cache(File(cacheDir, "splity_http_cache"), 10L * 1024L * 1024L))
+            }
+        }
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(25, TimeUnit.SECONDS)
@@ -73,8 +84,27 @@ class SplityApiClient(
             json.encodeToString(CreateGroupRequest.serializer(), body),
         )
 
-    suspend fun getGroupDetail(groupId: String): GroupScreenResponse =
-        request("GET", "/api/mobile/groups/$groupId", GroupScreenResponse.serializer())
+    suspend fun getGroupDetail(
+        groupId: String,
+        offset: Int = 0,
+        limit: Int = 60,
+    ): GroupScreenResponse =
+        request(
+            "GET",
+            "/api/mobile/groups/$groupId?offset=$offset&limit=$limit",
+            GroupScreenResponse.serializer(),
+        )
+
+    suspend fun getGroupExpensesPage(
+        groupId: String,
+        offset: Int,
+        limit: Int = 40,
+    ): PaginatedExpensesResponse =
+        request(
+            "GET",
+            "/api/mobile/groups/$groupId/expenses?offset=$offset&limit=$limit",
+            PaginatedExpensesResponse.serializer(),
+        )
 
     suspend fun patchGroup(groupId: String, body: PatchGroupRequest) {
         requestUnit(

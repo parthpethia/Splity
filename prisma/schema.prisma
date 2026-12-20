@@ -27,8 +27,12 @@ model Group {
   expenses        Expense[]
   activities      Activity[]
   userGroups      UserGroup[]
+  balanceCache    GroupBalanceCache?
   createdAt       DateTime      @default(now())
   deleteAt        DateTime?
+
+  @@index([createdByUserId])
+  @@index([deleteAt])
 }
 
 model Participant {
@@ -45,6 +49,7 @@ model Participant {
 
   @@unique([groupId, userId])
   @@index([userId])
+  @@index([email])
 }
 
 model UserGroup {
@@ -71,6 +76,8 @@ model Friend {
 
   @@index([userId])
   @@index([friendUserId])
+  @@index([directGroupId])
+  @@index([email])
 }
 
 model Category {
@@ -107,6 +114,9 @@ model Expense {
   recurrenceRule         RecurrenceRule?       @default(NONE)
   recurringExpenseLink   RecurringExpenseLink?
   recurringExpenseLinkId String?
+
+  @@index([groupId, expenseDate(sort: Desc), createdAt(sort: Desc)])
+  @@index([paidById])
 }
 
 model ExpensePayer {
@@ -117,6 +127,7 @@ model ExpensePayer {
   amount        Int
 
   @@id([expenseId, participantId])
+  @@index([participantId])
 }
 
 model ExpenseComment {
@@ -185,6 +196,7 @@ model ExpensePaidFor {
   shares        Int         @default(1)
 
   @@id([expenseId, participantId])
+  @@index([participantId])
 }
 
 model Activity {
@@ -196,6 +208,17 @@ model Activity {
   participantId String?
   expenseId     String?
   data          String?
+
+  @@index([groupId, time(sort: Desc)])
+  @@index([time(sort: Desc)])
+}
+
+model GroupBalanceCache {
+  groupId      String   @id
+  group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  balancesJson Json
+  pairwiseJson Json
+  updatedAt    DateTime @updatedAt
 }
 
 enum ActivityType {

@@ -1,72 +1,53 @@
-import { prisma } from '@/lib/prisma'
+import { clearUserAvatar, processAndSaveUserAvatar } from '@/lib/avatar-storage'
+import { checkRateLimit } from '@/lib/rate-limit'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { NextRequest, NextResponse } from 'next/server'
-import sharp from 'sharp'
+import { NextResponse } from 'next/server'
 
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024
-
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   const user = await getAuthenticatedUser()
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  const rate = await checkRateLimit({
+    key: `avatar:${user.id}`,
+    limit: 20,
+    windowSec: 60,
+  })
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many avatar uploads. Please wait a moment.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSec) },
+      },
+    )
+  }
+
   try {
     const formData = await request.formData()
     const file = formData.get('avatar')
-    if (!(file instanceof File)) {
+    if (!file || !(file instanceof File)) {
       return NextResponse.json(
-        { error: 'Please select an image file.' },
+        { error: 'Please select an image file to upload.' },
         { status: 400 },
       )
     }
 
-    if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
-      return NextResponse.json(
-        { error: 'Image must be smaller than 5 MB.' },
-        { status: 400 },
-      )
-    }
-
-    if (
-      !file.type.startsWith('image/') ||
-      file.type === 'image/svg+xml'
-    ) {
-      return NextResponse.json(
-        { error: 'Please upload a PNG, JPG, GIF, or WebP image.' },
-        { status: 400 },
-      )
-    }
-
-    const inputBuffer = Buffer.from(await file.arrayBuffer())
-    const outputBuffer = await sharp(inputBuffer)
-      .rotate()
-      .resize(192, 192, { fit: 'cover', position: 'center' })
-      .webp({ quality: 82 })
-      .toBuffer()
-
-    const avatarUrl = `data:image/webp;base64,${outputBuffer.toString('base64')}`
-
-    await prisma.$executeRaw`
-      INSERT INTO public.profiles (id, email, full_name, avatar_url, updated_at)
-      VALUES (${user.id}::uuid, ${user.email}, ${user.fullName}, ${avatarUrl}, now())
-      ON CONFLICT (id) DO UPDATE
-      SET
-        avatar_url = EXCLUDED.avatar_url,
-        email = COALESCE(public.profiles.email, EXCLUDED.email),
-        full_name = COALESCE(public.profiles.full_name, EXCLUDED.full_name),
-        updated_at = now()
-    `
+    const avatarUrl = await processAndSaveUserAvatar({
+      userId: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      file,
+    })
 
     revalidatePath('/', 'layout')
     return NextResponse.json({ avatarUrl })
   } catch (err) {
-    console.error('Avatar upload error:', err)
-    return NextResponse.json(
-      { error: 'Could not process this image. Please try another photo.' },
-      { status: 400 },
-    )
+    const message =
+      err instanceof Error ? err.message : 'Failed to upload profile picture.'
+    return NextResponse.json({ error: message }, { status: 400 })
   }
 }
 
@@ -77,17 +58,13 @@ export async function DELETE() {
   }
 
   try {
-    await prisma.$executeRaw`
-      UPDATE public.profiles
-      SET avatar_url = NULL, updated_at = now()
-      WHERE id = ${user.id}::uuid
-    `
+    await clearUserAvatar(user.id)
     revalidatePath('/', 'layout')
     return NextResponse.json({ avatarUrl: null })
   } catch (err) {
-    console.error('Avatar delete error:', err)
+    console.error('Failed to remove avatar:', err)
     return NextResponse.json(
-      { error: 'Could not remove profile photo.' },
+      { error: 'Failed to remove profile picture.' },
       { status: 500 },
     )
   }
