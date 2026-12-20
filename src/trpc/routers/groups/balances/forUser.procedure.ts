@@ -1,5 +1,7 @@
-import { getGroup, getGroupExpenses } from '@/lib/api'
-import { getBalances } from '@/lib/balances'
+import {
+  getGroupBalanceSnapshotsBatched,
+  getGroupsWithParticipants,
+} from '@/lib/api'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -7,10 +9,8 @@ import { z } from 'zod'
 /**
  * Aggregates a user's net balance across several groups at once.
  *
- * The active user is tracked client-side (per group, in local storage), so the
- * client passes the list of `{ groupId, participantId }` pairs it knows about
- * and receives the participant's net balance in each group, together with the
- * group's currency so the client can group amounts by currency.
+ * Uses batched group metadata + cached `GroupBalanceCache` snapshots so loading
+ * N dashboard groups runs O(1) queries instead of O(N) full expense scans.
  */
 export const forUserBalancesProcedure = protectedProcedure
   .input(
@@ -26,9 +26,18 @@ export const forUserBalancesProcedure = protectedProcedure
     }),
   )
   .query(async ({ input: { groups } }) => {
-    const balances = await Promise.all(
-      groups.map(async ({ groupId, participantId }) => {
-        const group = await getGroup(groupId)
+    if (groups.length === 0) return { balances: [] }
+
+    const groupIds = Array.from(new Set(groups.map((g) => g.groupId)))
+    const [groupRows, snapshots] = await Promise.all([
+      getGroupsWithParticipants(groupIds),
+      getGroupBalanceSnapshotsBatched(groupIds),
+    ])
+    const groupMap = new Map(groupRows.map((g) => [g.id, g]))
+
+    const balances = groups
+      .map(({ groupId, participantId }) => {
+        const group = groupMap.get(groupId)
         if (!group) return null
 
         const participant = group.participants.find(
@@ -36,8 +45,8 @@ export const forUserBalancesProcedure = protectedProcedure
         )
         if (!participant) return null
 
-        const expenses = await getGroupExpenses(groupId)
-        const amount = getBalances(expenses)[participantId]?.total ?? 0
+        const amount =
+          snapshots.get(groupId)?.balances[participantId]?.total ?? 0
 
         return {
           groupId,
@@ -48,8 +57,8 @@ export const forUserBalancesProcedure = protectedProcedure
           participantName: participant.name,
           amount,
         }
-      }),
-    )
+      })
+      .filter((balance): balance is NonNullable<typeof balance> => balance !== null)
 
-    return { balances: balances.filter((balance) => balance !== null) }
+    return { balances }
   })

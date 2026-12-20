@@ -42,20 +42,46 @@ function createHealthResponse(
   })
 }
 
+const READINESS_CACHE_TTL_MS = 2_000
+
+let cachedReadiness: {
+  ok: boolean
+  expiresAtMs: number
+  payload: HealthCheckStatus
+} | null = null
+let inFlightReadiness: Promise<HealthCheckStatus> | null = null
+
+async function runDatabaseProbe(): Promise<HealthCheckStatus> {
+  const databaseStatus = await checkDatabase()
+  return {
+    status: databaseStatus.status === 'healthy' ? 'healthy' : 'unhealthy',
+    services: { database: databaseStatus },
+  }
+}
+
 export async function checkReadiness(): Promise<Response> {
   try {
-    const databaseStatus = await checkDatabase()
-
-    const services: HealthCheckStatus['services'] = {
-      database: databaseStatus,
+    const now = Date.now()
+    if (cachedReadiness && cachedReadiness.expiresAtMs > now) {
+      return createHealthResponse(cachedReadiness.payload, cachedReadiness.ok)
     }
 
-    // For readiness: healthy only if all services are healthy
-    const isHealthy = databaseStatus.status === 'healthy'
+    if (!inFlightReadiness) {
+      inFlightReadiness = runDatabaseProbe().finally(() => {
+        inFlightReadiness = null
+      })
+    }
 
-    const healthStatus: HealthCheckStatus = {
-      status: isHealthy ? 'healthy' : 'unhealthy',
-      services,
+    const healthStatus = await inFlightReadiness
+    const isHealthy = healthStatus.status === 'healthy'
+    if (isHealthy) {
+      cachedReadiness = {
+        ok: true,
+        expiresAtMs: Date.now() + READINESS_CACHE_TTL_MS,
+        payload: healthStatus,
+      }
+    } else {
+      cachedReadiness = null
     }
 
     return createHealthResponse(healthStatus, isHealthy)

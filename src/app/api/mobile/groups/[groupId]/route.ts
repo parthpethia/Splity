@@ -8,6 +8,7 @@ import {
   getGroupBalanceSnapshotsBatched,
   getGroupExpenseCount,
   getGroupExpenses,
+  getGroupStatsExpenses,
   getProfilesByUserIds,
   removeUserGroup,
   updateGroup,
@@ -108,11 +109,12 @@ export async function GET(
     const myParticipantId = myParticipant?.id ?? null
 
     // Reuse already-fetched expenses when the group fits in one page; otherwise
-    // fetch full expenses for exact stats across the entire group history.
-    const statsExpenses =
+    // fetch lean stat rows (omitting notes, items JSON, and _count subqueries).
+    const statsExpenses = (
       offset === 0 && expenses.length >= totalExpenseCount
         ? expenses
-        : await getGroupExpenses(groupId)
+        : await getGroupStatsExpenses(groupId)
+    ) as typeof expenses
 
     const stats = {
       totalGroupSpending: getTotalGroupSpending(statsExpenses),

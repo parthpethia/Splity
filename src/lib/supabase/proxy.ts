@@ -21,6 +21,20 @@ export async function updateSession(request: NextRequest) {
     !matchesPrefix(pathname, PUBLIC_API_PREFIXES)
   const isAuthPage = AUTH_PAGE_PATHS.includes(pathname)
 
+  // Public routes, health probes, and unauthenticated auth endpoints (/api/mobile/auth)
+  // do not need a Supabase session lookup.
+  if (!isProtectedPage && !isProtectedApi && !isAuthPage) {
+    return NextResponse.next({ request })
+  }
+
+  // On /login and /signup, skip calling Supabase if the browser has no Supabase auth cookie.
+  if (
+    isAuthPage &&
+    !request.cookies.getAll().some((c) => c.name.startsWith('sb-'))
+  ) {
+    return NextResponse.next({ request })
+  }
+
   const { url, publishableKey, isConfigured } = getSupabaseConfig()
   if (!isConfigured || !url || !publishableKey) {
     if (isProtectedApi) {

@@ -108,36 +108,41 @@ export async function getGroupBalanceSnapshotsBatched(
 
   if (missedIds.length > 0) {
     const expensesByGroup = await getExpensesForGroupsBatched(missedIds)
-    const upserts: Promise<unknown>[] = []
+    const rowsToWrite: {
+      groupId: string
+      balances: Balances
+      pairwise: Reimbursement[]
+    }[] = []
 
     for (const id of missedIds) {
       const expenses = expensesByGroup.get(id) ?? []
       const balances = getBalances(expenses)
       const pairwise = getPairwiseReimbursements(expenses)
       result.set(id, { balances, pairwise })
-
-      if (!IS_TEST_ENV && typeof cacheRepo?.upsert === 'function') {
-        upserts.push(
-          cacheRepo
-            .upsert({
-              where: { groupId: id },
-              create: {
-                groupId: id,
-                balancesJson: balances as unknown as Prisma.InputJsonValue,
-                pairwiseJson: pairwise as unknown as Prisma.InputJsonValue,
-              },
-              update: {
-                balancesJson: balances as unknown as Prisma.InputJsonValue,
-                pairwiseJson: pairwise as unknown as Prisma.InputJsonValue,
-              },
-            })
-            .catch(() => {}),
-        )
-      }
+      rowsToWrite.push({ groupId: id, balances, pairwise })
     }
 
-    if (upserts.length > 0) {
-      await Promise.allSettled(upserts)
+    if (
+      !IS_TEST_ENV &&
+      rowsToWrite.length > 0 &&
+      typeof (prisma as unknown as { $executeRaw?: unknown }).$executeRaw ===
+        'function'
+    ) {
+      const values = rowsToWrite.map(
+        (r) =>
+          Prisma.sql`(${r.groupId}, ${JSON.stringify(r.balances)}::jsonb, ${JSON.stringify(r.pairwise)}::jsonb, now())`,
+      )
+      await prisma
+        .$executeRaw`
+          INSERT INTO "GroupBalanceCache" ("groupId", "balancesJson", "pairwiseJson", "updatedAt")
+          VALUES ${Prisma.join(values)}
+          ON CONFLICT ("groupId") DO UPDATE
+          SET
+            "balancesJson" = EXCLUDED."balancesJson",
+            "pairwiseJson" = EXCLUDED."pairwiseJson",
+            "updatedAt" = now()
+        `
+        .catch(() => {})
     }
   }
 
@@ -366,12 +371,6 @@ export async function createExpense(
     await assertSettlementPermission(group, actingUserId, involvedIds, 'record')
   }
 
-  await logActivity(groupId, ActivityType.CREATE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: expenseFormValues.title,
-  })
-
   const isCreateRecurrence =
     expenseFormValues.recurrenceRule !== RecurrenceRule.NONE
   const recurringExpenseLinkPayload = createPayloadForNewRecurringExpenseLink(
@@ -380,7 +379,8 @@ export async function createExpense(
     groupId,
   )
 
-  const created = await prisma.expense.create({
+  const [created] = await Promise.all([
+    prisma.expense.create({
     data: {
       id: expenseId,
       groupId,
@@ -437,9 +437,15 @@ export async function createExpense(
         ? { items: expenseFormValues.items as Prisma.InputJsonValue }
         : {}),
     },
-  })
+  }),
+    logActivity(groupId, ActivityType.CREATE_EXPENSE, {
+      participantId,
+      expenseId,
+      data: expenseFormValues.title,
+    }),
+    invalidateGroupBalanceCache(groupId),
+  ])
   clearRecurringCooldown(groupId)
-  await invalidateGroupBalanceCache(groupId)
   return created
 }
 
@@ -467,18 +473,19 @@ export async function deleteExpense(
       'delete',
     )
   }
-  await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: existingExpense.title,
-  })
-
-  await prisma.expense.delete({
-    where: { id: existingExpense.id },
-    include: { paidFor: true, paidBy: true },
-  })
+  await Promise.all([
+    prisma.expense.delete({
+      where: { id: existingExpense.id },
+      include: { paidFor: true, paidBy: true },
+    }),
+    logActivity(groupId, ActivityType.DELETE_EXPENSE, {
+      participantId,
+      expenseId,
+      data: existingExpense.title,
+    }),
+    invalidateGroupBalanceCache(groupId),
+  ])
   clearRecurringCooldown(groupId)
-  await invalidateGroupBalanceCache(groupId)
 }
 
 // Instead of deleting a group and all its data right away, it is scheduled for
@@ -582,6 +589,43 @@ export async function getGroups(groupIds: string[]) {
     ...group,
     createdAt: group.createdAt.toISOString(),
   }))
+}
+
+export async function getGroupsWithParticipants(groupIds: string[]) {
+  if (groupIds.length === 0) return []
+  return prisma.group.findMany({
+    where: { id: { in: groupIds } },
+    include: { participants: true },
+  })
+}
+
+export async function getGroupStatsExpenses(groupId: string) {
+  return prisma.expense.findMany({
+    where: { groupId },
+    select: {
+      id: true,
+      amount: true,
+      expenseDate: true,
+      categoryId: true,
+      category: true,
+      isReimbursement: true,
+      splitMode: true,
+      paidBy: { select: { id: true, name: true } },
+      payers: {
+        select: {
+          participantId: true,
+          amount: true,
+          participant: { select: { id: true, name: true } },
+        },
+      },
+      paidFor: {
+        select: {
+          participant: { select: { id: true, name: true } },
+          shares: true,
+        },
+      },
+    },
+  })
 }
 
 export async function updateExpense(

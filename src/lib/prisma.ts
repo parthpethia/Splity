@@ -50,7 +50,7 @@ function createPrismaClient() {
       ? Math.floor(parsedPoolMax)
       : isServerless
         ? 4
-        : 10
+        : 8
 
   const adapter = new PrismaPg({
     connectionString: normalized.connectionString,
