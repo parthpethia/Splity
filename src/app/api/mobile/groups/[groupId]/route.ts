@@ -131,24 +131,27 @@ export async function GET(
 
     const hasMore = offset + expenses.length < totalExpenseCount
 
-    return NextResponse.json({
-      group,
-      participantProfiles,
-      isAdmin: isGroupAdmin(group, auth.user.id),
-      adminUserId: getGroupAdminUserId(group),
-      myParticipantId,
-      expenses,
-      totalExpenseCount,
-      hasMore,
-      nextOffset: offset + expenses.length,
-      balances,
-      reimbursements,
-      simplifiedReimbursements,
-      pairwiseReimbursements,
-      activities,
-      categories,
-      stats,
-    })
+    return NextResponse.json(
+      {
+        group,
+        participantProfiles,
+        isAdmin: isGroupAdmin(group, auth.user.id),
+        adminUserId: getGroupAdminUserId(group),
+        myParticipantId,
+        expenses,
+        totalExpenseCount,
+        hasMore,
+        nextOffset: offset + expenses.length,
+        balances,
+        reimbursements,
+        simplifiedReimbursements,
+        pairwiseReimbursements,
+        activities,
+        categories,
+        stats,
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    )
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Group Detail GET')
   }

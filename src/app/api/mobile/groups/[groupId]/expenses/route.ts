@@ -38,12 +38,15 @@ export async function GET(
       getGroupExpenseCount(groupId),
     ])
 
-    return NextResponse.json({
-      expenses,
-      totalExpenseCount,
-      hasMore: offset + expenses.length < totalExpenseCount,
-      nextOffset: offset + expenses.length,
-    })
+    return NextResponse.json(
+      {
+        expenses,
+        totalExpenseCount,
+        hasMore: offset + expenses.length < totalExpenseCount,
+        nextOffset: offset + expenses.length,
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    )
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Expense List GET')
   }

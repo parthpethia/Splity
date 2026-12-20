@@ -15,7 +15,7 @@ data class AuthenticatedUser(
 
 @Serializable
 data class ParticipantProfileDto(
-    val userId: String,
+    val userId: String? = null,
     val fullName: String? = null,
     val email: String? = null,
     val avatarUrl: String? = null,
@@ -68,8 +68,8 @@ data class CategoryDto(
 
 @Serializable
 data class ExpenseParticipantRefDto(
-    val id: String,
-    val name: String,
+    val id: String = "",
+    val name: String = "Member",
 )
 
 @Serializable
@@ -105,7 +105,7 @@ data class ExpenseDto(
     val originalAmount: Long? = null,
     val originalCurrency: String? = null,
     val category: CategoryDto? = null,
-    val paidBy: ExpenseParticipantRefDto,
+    val paidBy: ExpenseParticipantRefDto = ExpenseParticipantRefDto(),
     val payers: List<ExpensePayerDto> = emptyList(),
     val paidFor: List<ExpensePaidForDto> = emptyList(),
     @SerialName("_count") val count: ExpenseCountsDto? = null,
@@ -142,8 +142,8 @@ data class ExpenseDetailDto(
     val splitMode: String = "EVENLY",
     val recurrenceRule: String? = "NONE",
     val notes: String? = null,
-    val paidById: String,
-    val paidBy: ParticipantDto,
+    val paidById: String = "",
+    val paidBy: ParticipantDto = ParticipantDto(id = "", name = "Member"),
     val payers: List<ExpensePayerDto> = emptyList(),
     val paidFor: List<ExpensePaidForDetailDto> = emptyList(),
     val category: CategoryDto? = null,
@@ -260,8 +260,8 @@ data class InviteParticipantRequest(
 
 @Serializable
 data class LargestExpenseDto(
-    val title: String,
-    val amount: Long,
+    val title: String = "",
+    val amount: Long = 0,
 )
 
 @Serializable
@@ -276,19 +276,19 @@ data class SpendingSummaryDto(
 
 @Serializable
 data class CategorySpendDto(
-    val categoryId: Int,
-    val grouping: String,
-    val name: String,
-    val total: Long,
+    val categoryId: Int = 0,
+    val grouping: String = "Uncategorized",
+    val name: String = "General",
+    val total: Long = 0,
 )
 
 @Serializable
 data class ParticipantSpendDto(
-    val participantId: String,
-    val name: String,
-    val paid: Long,
-    val paidCount: Int,
-    val share: Long,
+    val participantId: String = "",
+    val name: String = "Member",
+    val paid: Long = 0,
+    val paidCount: Int = 0,
+    val share: Long = 0,
 )
 
 @Serializable

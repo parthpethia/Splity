@@ -604,6 +604,7 @@ export async function getGroupStatsExpenses(groupId: string) {
     where: { groupId },
     select: {
       id: true,
+      title: true,
       amount: true,
       expenseDate: true,
       categoryId: true,
@@ -1156,13 +1157,21 @@ export async function getActivities(
 
   const expenseIds = activities
     .map((activity) => activity.expenseId)
-    .filter(Boolean)
-  const expenses = await prisma.expense.findMany({
-    where: {
-      groupId,
-      id: { in: expenseIds },
-    },
-  })
+    .filter((id): id is string => Boolean(id))
+  const expenses =
+    expenseIds.length > 0
+      ? await prisma.expense.findMany({
+          where: {
+            groupId,
+            id: { in: expenseIds },
+          },
+          select: {
+            id: true,
+            title: true,
+            amount: true,
+          },
+        })
+      : []
 
   return activities.map((activity) => ({
     ...activity,
@@ -1867,12 +1876,29 @@ export async function getProfilesByUserIds(
 export function buildParticipantProfileMap(
   participants: { id: string; userId: string | null }[],
   profileMap: Map<string, UserProfileSummary>,
-): Record<string, { avatarUrl: string | null; upiId: string | null }> {
-  const result: Record<string, { avatarUrl: string | null; upiId: string | null }> =
-    {}
+): Record<
+  string,
+  {
+    userId: string | null
+    fullName: string | null
+    avatarUrl: string | null
+    upiId: string | null
+  }
+> {
+  const result: Record<
+    string,
+    {
+      userId: string | null
+      fullName: string | null
+      avatarUrl: string | null
+      upiId: string | null
+    }
+  > = {}
   for (const p of participants) {
     const profile = p.userId ? profileMap.get(p.userId) : undefined
     result[p.id] = {
+      userId: p.userId ?? null,
+      fullName: profile?.fullName ?? null,
       avatarUrl: profile?.avatarUrl ?? null,
       upiId: profile?.upiId ?? null,
     }

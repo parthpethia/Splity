@@ -15,7 +15,10 @@ export async function GET(
     if (!details) {
       return NextResponse.json({ error: 'Friend not found.' }, { status: 404 })
     }
-    return NextResponse.json({ details })
+    return NextResponse.json(
+      { details },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    )
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Friend Detail GET')
   }

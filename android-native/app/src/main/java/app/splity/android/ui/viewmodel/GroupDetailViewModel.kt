@@ -38,10 +38,12 @@ class GroupDetailViewModel(
     val uiState: StateFlow<GroupDetailUiState> = _uiState.asStateFlow()
 
     fun load(groupId: String, refresh: Boolean = false) {
+        val isDifferentGroup = _uiState.value.data?.group?.id != groupId
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
-                isLoading = !refresh && _uiState.value.data?.group?.id != groupId,
+                isLoading = !refresh && isDifferentGroup,
                 isRefreshing = refresh,
+                data = if (isDifferentGroup) null else _uiState.value.data,
                 error = null,
             )
             runCatching { apiClient.getGroupDetail(groupId) }

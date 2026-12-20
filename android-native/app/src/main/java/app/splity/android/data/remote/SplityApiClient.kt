@@ -51,11 +51,17 @@ class SplityApiClient(
     private val authClient: SupabaseAuthClient,
     cacheDir: File? = null,
 ) {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
+    companion object {
+        internal val apiJson = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+            isLenient = true
+            encodeDefaults = true
+            explicitNulls = false
+        }
     }
+
+    private val json = apiJson
     private val mediaType = "application/json; charset=utf-8".toMediaType()
     private val refreshMutex = Mutex()
     private val baseUrl = BuildConfig.PROD_API_BASE_URL.trimEnd('/')
@@ -222,14 +228,10 @@ class SplityApiClient(
             val raw = res.body?.string().orEmpty()
             SplityLogger.net("<-- ${res.code} POST /api/mobile/auth")
             if (!res.isSuccessful) {
-                val msg = runCatching {
-                    val err = json.decodeFromString(ApiErrorResponse.serializer(), raw)
-                    err.error ?: err.message ?: "Authentication failed (${res.code})"
-                }.getOrDefault("Authentication failed (${res.code})")
-                throw IllegalStateException(msg)
+                throw IllegalStateException(extractErrorMessage(raw, res.code, "Authentication failed"))
             }
 
-            val parsed = json.decodeFromString(MobileAuthResponse.serializer(), raw)
+            val parsed = decodePayload(MobileAuthResponse.serializer(), raw, "/api/mobile/auth")
             val s = parsed.session
             if (s != null) {
                 AuthOutcome.Authenticated(
@@ -297,24 +299,22 @@ class SplityApiClient(
                         client.newCall(retryReq).execute().use { retryRes ->
                             val retryRaw = retryRes.body?.string().orEmpty()
                             if (!retryRes.isSuccessful) {
-                                val msg = runCatching {
-                                    json.decodeFromString(ApiErrorResponse.serializer(), retryRaw).error
-                                }.getOrNull() ?: "Upload failed (${retryRes.code})"
-                                throw IllegalStateException(msg)
+                                throw IllegalStateException(extractErrorMessage(retryRaw, retryRes.code, "Upload failed"))
                             }
-                            return@withContext json.decodeFromString(AvatarResponse.serializer(), retryRaw)
+                            return@withContext decodePayload(
+                                AvatarResponse.serializer(),
+                                retryRaw,
+                                "/api/mobile/profile/avatar",
+                            )
                         }
                     }
                     sessionStore.clearSession()
                     throw UnauthorizedException()
                 }
                 if (!res.isSuccessful) {
-                    val msg = runCatching {
-                        json.decodeFromString(ApiErrorResponse.serializer(), raw).error
-                    }.getOrNull() ?: "Upload failed (${res.code})"
-                    throw IllegalStateException(msg)
+                    throw IllegalStateException(extractErrorMessage(raw, res.code, "Upload failed"))
                 }
-                json.decodeFromString(AvatarResponse.serializer(), raw)
+                decodePayload(AvatarResponse.serializer(), raw, "/api/mobile/profile/avatar")
             }
         }
 
@@ -381,10 +381,7 @@ class SplityApiClient(
             }
 
             if (!res.isSuccessful) {
-                val msg = runCatching {
-                    val err = json.decodeFromString(ApiErrorResponse.serializer(), raw)
-                    err.error ?: err.message ?: "Request failed (${res.code})"
-                }.getOrDefault("Server error (${res.code})")
+                val msg = extractErrorMessage(raw, res.code, "Server error")
                 SplityLogger.e("API", "$method $path -> ${res.code}: $msg")
                 throw IllegalStateException(msg)
             }
@@ -394,12 +391,33 @@ class SplityApiClient(
                 return@withContext "" as T
             }
 
-            return@withContext try {
-                json.decodeFromString(serializer, raw)
-            } catch (e: Exception) {
-                SplityLogger.e("JSON", "Failed decoding $path", e)
-                throw IllegalStateException("Unexpected server response format.")
-            }
+            return@withContext decodePayload(serializer, raw, path)
+        }
+    }
+
+    private fun extractErrorMessage(raw: String, code: Int, fallbackPrefix: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("<")) {
+            return "$fallbackPrefix (HTTP $code)"
+        }
+        return runCatching {
+            val err = json.decodeFromString(ApiErrorResponse.serializer(), trimmed)
+            err.error ?: err.message ?: err.errorDescription ?: err.msg ?: "$fallbackPrefix (HTTP $code)"
+        }.getOrDefault("$fallbackPrefix (HTTP $code)")
+    }
+
+    private fun <T> decodePayload(serializer: KSerializer<T>, raw: String, path: String): T {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("<")) {
+            SplityLogger.e("JSON", "Received HTML instead of JSON from $path")
+            throw IllegalStateException("Server returned an HTML error page for $path. Please try again.")
+        }
+        return try {
+            json.decodeFromString(serializer, trimmed)
+        } catch (e: Exception) {
+            val snippet = trimmed.take(220)
+            SplityLogger.e("JSON", "Failed decoding $path: ${e.message} | raw=$snippet", e)
+            throw IllegalStateException("Could not read server data (${e.message?.take(80) ?: "format mismatch"}). Please update or retry.")
         }
     }
 

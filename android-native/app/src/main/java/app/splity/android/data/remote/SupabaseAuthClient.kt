@@ -71,7 +71,11 @@ sealed class AuthOutcome {
 }
 
 class SupabaseAuthClient {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        isLenient = true
+    }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
         .dns(ResilientDns)

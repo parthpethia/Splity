@@ -38,6 +38,8 @@ class SessionStore(private val context: Context) {
 
     private val json = Json {
         ignoreUnknownKeys = true
+        coerceInputValues = true
+        isLenient = true
         encodeDefaults = true
         explicitNulls = false
     }
