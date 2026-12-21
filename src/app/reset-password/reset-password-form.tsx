@@ -26,10 +26,11 @@ import {
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useActionState, useEffect, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import { updatePasswordAction, type ResetPasswordActionState } from './actions'
 
 const initialState: ResetPasswordActionState = {}
+const inFlightVerifications = new Map<string, Promise<string | null>>()
 
 export function ResetPasswordForm({
   hasInitialSession,
@@ -50,6 +51,7 @@ export function ResetPasswordForm({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const hydratedOnceRef = useRef(false)
 
   const [state, formAction, isPending] = useActionState(
     updatePasswordAction,
@@ -57,7 +59,8 @@ export function ResetPasswordForm({
   )
 
   useEffect(() => {
-    if (hasInitialSession) return
+    if (hasInitialSession || hydratedOnceRef.current) return
+    hydratedOnceRef.current = true
 
     let cancelled = false
 
@@ -90,20 +93,30 @@ export function ResetPasswordForm({
         const type = searchParams.get('type') as EmailOtpType | null
 
         if (accessToken && refreshToken) {
-          const { data, error } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          })
-          if (error || !data.user) {
-            throw error ?? new Error('Invalid or expired recovery link.')
+          const key = `session:${accessToken.slice(0, 24)}`
+          let promise = inFlightVerifications.get(key)
+          if (!promise) {
+            promise = supabase.auth
+              .setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+              })
+              .then(({ data, error }) => {
+                if (error || !data.user) {
+                  throw error ?? new Error('Invalid or expired recovery link.')
+                }
+                return data.user.email ?? null
+              })
+            inFlightVerifications.set(key, promise)
           }
+          const verifiedEmail = await promise
           window.history.replaceState(
             null,
             '',
             window.location.pathname + window.location.search,
           )
           if (!cancelled) {
-            setUserEmail(data.user.email ?? null)
+            setUserEmail(verifiedEmail)
             setSessionReady(true)
             setCheckingLink(false)
             router.refresh()
@@ -112,11 +125,20 @@ export function ResetPasswordForm({
         }
 
         if (code) {
-          const { data, error } =
-            await supabase.auth.exchangeCodeForSession(code)
-          if (error || !data.user) {
-            throw error ?? new Error('Invalid or expired recovery link.')
+          const key = `code:${code}`
+          let promise = inFlightVerifications.get(key)
+          if (!promise) {
+            promise = supabase.auth
+              .exchangeCodeForSession(code)
+              .then(({ data, error }) => {
+                if (error || !data.user) {
+                  throw error ?? new Error('Invalid or expired recovery link.')
+                }
+                return data.user.email ?? null
+              })
+            inFlightVerifications.set(key, promise)
           }
+          const verifiedEmail = await promise
           searchParams.delete('code')
           const cleanSearch = searchParams.toString()
           window.history.replaceState(
@@ -125,7 +147,7 @@ export function ResetPasswordForm({
             window.location.pathname + (cleanSearch ? `?${cleanSearch}` : ''),
           )
           if (!cancelled) {
-            setUserEmail(data.user.email ?? null)
+            setUserEmail(verifiedEmail)
             setSessionReady(true)
             setCheckingLink(false)
             router.refresh()
@@ -134,13 +156,23 @@ export function ResetPasswordForm({
         }
 
         if (tokenHash && type) {
-          const { data, error } = await supabase.auth.verifyOtp({
-            type,
-            token_hash: tokenHash,
-          })
-          if (error || !data.user) {
-            throw error ?? new Error('Invalid or expired recovery link.')
+          const key = `otp:${type}:${tokenHash}`
+          let promise = inFlightVerifications.get(key)
+          if (!promise) {
+            promise = supabase.auth
+              .verifyOtp({
+                type,
+                token_hash: tokenHash,
+              })
+              .then(({ data, error }) => {
+                if (error || !data.user) {
+                  throw error ?? new Error('Invalid or expired recovery link.')
+                }
+                return data.user.email ?? null
+              })
+            inFlightVerifications.set(key, promise)
           }
+          const verifiedEmail = await promise
           searchParams.delete('token_hash')
           searchParams.delete('type')
           const cleanSearch = searchParams.toString()
@@ -150,7 +182,7 @@ export function ResetPasswordForm({
             window.location.pathname + (cleanSearch ? `?${cleanSearch}` : ''),
           )
           if (!cancelled) {
-            setUserEmail(data.user.email ?? null)
+            setUserEmail(verifiedEmail)
             setSessionReady(true)
             setCheckingLink(false)
             router.refresh()

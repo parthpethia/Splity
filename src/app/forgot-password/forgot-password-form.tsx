@@ -56,7 +56,8 @@ export function ForgotPasswordForm({
         </CardTitle>
         <CardDescription>
           Enter your email or phone number and we&apos;ll send a reset link to
-          your registered email inbox.
+          your registered email inbox. The link stays active for about 10
+          minutes.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

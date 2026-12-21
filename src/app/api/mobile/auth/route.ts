@@ -4,8 +4,7 @@ import { looksLikePhoneInput, normalizePhoneNumber } from '@/lib/phone'
 import { prisma } from '@/lib/prisma'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
-import { requireSupabaseConfig } from '@/lib/supabase/config'
-import { createClient } from '@supabase/supabase-js'
+import { createImplicitAuthClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
@@ -37,6 +36,13 @@ const requestSchema = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('magic_link'),
+    identifier: z
+      .string()
+      .trim()
+      .min(3, 'Please enter your email or phone number.'),
+  }),
+  z.object({
+    action: z.literal('forgot_password'),
     identifier: z
       .string()
       .trim()
@@ -99,14 +105,7 @@ async function resolveEmailFromIdentifier(
 }
 
 function createAnonSupabaseClient() {
-  const { url, publishableKey } = requireSupabaseConfig()
-  return createClient(url, publishableKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  })
+  return createImplicitAuthClient()
 }
 
 export async function POST(request: Request) {
@@ -267,6 +266,46 @@ export async function POST(request: Request) {
         message: isNewlyCreatedUser
           ? 'Account created! Check your email to confirm your account before signing in.'
           : 'Check your email inbox or sign in if you already have an account.',
+      })
+    }
+
+    if (parsed.action === 'forgot_password') {
+      const resolved = await resolveEmailFromIdentifier(parsed.identifier)
+      if (!resolved.ok) {
+        if (resolved.kind === 'not_found') {
+          return NextResponse.json({
+            message:
+              'If an account matches that email or phone number, a password reset link has been sent to its registered email.',
+          })
+        }
+        return NextResponse.json({ error: resolved.message }, { status: 400 })
+      }
+
+      const baseUrl = await resolveRequestBaseUrl()
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        resolved.email,
+        {
+          redirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent('/reset-password')}`,
+        },
+      )
+
+      if (error) {
+        if (error.status === 429) {
+          return NextResponse.json(
+            {
+              error:
+                'Too many reset requests right now. Please wait a minute and try again.',
+            },
+            { status: 429 },
+          )
+        }
+        return NextResponse.json({ error: error.message }, { status: 400 })
+      }
+
+      return NextResponse.json({
+        message: resolved.viaPhone
+          ? 'Password reset link sent! Check the email inbox linked to your phone number (active for ~10 minutes).'
+          : 'Password reset link sent! Check your email inbox (active for ~10 minutes).',
       })
     }
 

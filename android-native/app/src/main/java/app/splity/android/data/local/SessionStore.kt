@@ -44,6 +44,9 @@ class SessionStore(private val context: Context) {
         explicitNulls = false
     }
 
+    @Volatile
+    private var cachedSession: AuthSession? = null
+
     val sessionFlow: Flow<AuthSession?> = context.dataStore.data.map { prefs ->
         val access = prefs[Keys.ACCESS_TOKEN] ?: return@map null
         val refresh = prefs[Keys.REFRESH_TOKEN] ?: return@map null
@@ -60,7 +63,7 @@ class SessionStore(private val context: Context) {
                 upiId = prefs[Keys.USER_UPI_ID],
                 phoneNumber = prefs[Keys.USER_PHONE_NUMBER],
             ),
-        )
+        ).also { cachedSession = it }
     }
 
     val themeModeFlow: Flow<String> = context.dataStore.data.map { prefs ->
@@ -72,9 +75,10 @@ class SessionStore(private val context: Context) {
         runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
     }
 
-    suspend fun getSession(): AuthSession? = sessionFlow.first()
+    suspend fun getSession(): AuthSession? = cachedSession ?: sessionFlow.first()
 
     suspend fun saveSession(session: AuthSession) {
+        cachedSession = session
         context.dataStore.edit { prefs ->
             prefs[Keys.ACCESS_TOKEN] = session.accessToken
             prefs[Keys.REFRESH_TOKEN] = session.refreshToken
@@ -109,6 +113,7 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun updateUser(user: AuthenticatedUser) {
+        cachedSession = cachedSession?.copy(user = user)
         context.dataStore.edit { prefs ->
             prefs[Keys.USER_ID] = user.id
             if (user.email != null) prefs[Keys.USER_EMAIL] = user.email else prefs.remove(Keys.USER_EMAIL)
@@ -120,6 +125,7 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun clearSession() {
+        cachedSession = null
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.ACCESS_TOKEN)
             prefs.remove(Keys.REFRESH_TOKEN)

@@ -58,6 +58,14 @@ export default function PrivacyPolicyPage() {
               to attach it to the corresponding expense.
             </li>
             <li>
+              <strong>Optional Contacts Access (Android):</strong> If you grant
+              optional Contacts permission in the Android app, Splitsy reads
+              contact names, phone numbers, and email addresses solely to check
+              which of your contacts are already on Splitsy and to help you send
+              user-initiated email invites. Contact lists are never sold, used
+              for advertising, or shared with third parties.
+            </li>
+            <li>
               <strong>On-Device Preferences (Android):</strong> When you save a
               recipient&apos;s UPI ID inside the Splitsy Android app to prefill
               settle-up links, or select a light/dark theme, those preferences

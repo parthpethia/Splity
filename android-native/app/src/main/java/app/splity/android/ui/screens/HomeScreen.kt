@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,14 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -46,6 +45,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,14 +64,20 @@ import app.splity.android.core.formatMoney
 import app.splity.android.data.model.AuthenticatedUser
 import app.splity.android.data.model.FriendDto
 import app.splity.android.data.model.GroupSummaryDto
+import app.splity.android.ui.components.AdaptiveCenteredBox
+import app.splity.android.ui.components.AvatarBadge
 import app.splity.android.ui.components.BalancePill
 import app.splity.android.ui.components.EmptyStateCard
 import app.splity.android.ui.components.SplitsyLogoMark
 import app.splity.android.ui.components.SplitsySpectrumBar
 import app.splity.android.ui.components.SplityCard
 import app.splity.android.ui.components.TnumText
+import app.splity.android.ui.components.TopStatusBarScrim
 import app.splity.android.ui.components.groupTypeIcon
 import app.splity.android.ui.components.groupTypeLabel
+import app.splity.android.ui.components.horizontalFadingEdge
+import app.splity.android.ui.components.rememberAdaptiveMetrics
+import app.splity.android.ui.components.rememberSafeLazyPadding
 import app.splity.android.ui.theme.LocalSplityColors
 import app.splity.android.ui.theme.SplitsyAmber
 import app.splity.android.ui.theme.SplitsyHeroGradient
@@ -92,12 +99,14 @@ private data class CurrencyBalanceSummary(
     val net: Long get() = owedToYou - youOwe
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
+    outerPadding: PaddingValues = PaddingValues(0.dp),
     user: AuthenticatedUser?,
     groups: List<GroupSummaryDto>,
     friends: List<FriendDto> = emptyList(),
+    busyGroupIds: Set<String> = emptySet(),
     isRefreshing: Boolean,
     error: String?,
     onRefresh: () -> Unit,
@@ -109,6 +118,9 @@ fun HomeScreen(
     onToggleStar: (GroupSummaryDto) -> Unit,
     onToggleArchive: (GroupSummaryDto) -> Unit,
 ) {
+    val adaptive = rememberAdaptiveMetrics()
+    val pullState = rememberPullToRefreshState()
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(GroupFilter.ALL) }
     var showJoinDialog by remember { mutableStateOf(false) }
@@ -131,7 +143,6 @@ fun HomeScreen(
         }.sortedByDescending { it.isStarred }
     }
 
-    // Aggregate per-currency balances accurately across active groups + unique 1-on-1 direct balances
     val currencySummaries = remember(activeGroups, friends) {
         val byCurrency = linkedMapOf<String, CurrencyBalanceSummary>()
         val seenGroupIds = mutableSetOf<String>()
@@ -172,291 +183,390 @@ fun HomeScreen(
     val netBalance = totalOwedToYou - totalYouOwe
     val extraCurrencies = currencySummaries.filter { it !== primarySummary && (it.owedToYou > 0L || it.youOwe > 0L) }
 
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                val greetingName = user?.fullName?.split(" ")?.firstOrNull()
-                    ?: user?.email?.substringBefore("@")
-                    ?: "there"
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Hey, $greetingName",
-                                style = MaterialTheme.typography.headlineMedium,
-                            )
-                            Text(
-                                text = "${activeGroups.size} active group${if (activeGroups.size == 1) "" else "s"}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        SplitsyLogoMark(size = 42.dp, showFrame = true)
-                    }
-                    SplitsySpectrumBar()
-                }
-            }
+    val lazyPadding = rememberSafeLazyPadding(
+        outerPadding = outerPadding,
+        horizontal = adaptive.screenHorizontalPadding,
+        extraTop = 10.dp,
+        extraBottom = 96.dp,
+    )
 
-            // Net Balance Hero Card
-            item {
-                Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = isRefreshing,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Brush.linearGradient(SplitsyHeroGradient))
-                        .padding(20.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(
-                            text = when {
-                                netBalance > 0 -> "Overall, you are owed"
-                                netBalance < 0 -> "Overall, you owe"
-                                else -> "Overall balance"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.88f),
-                        )
-                        TnumText(
-                            text = if (netBalance == 0L) "All settled up" else formatMoney(kotlin.math.abs(netBalance), primarySymbol, primaryCode),
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color.White,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.18f),
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = "Owed to you",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.84f),
-                                    )
-                                    TnumText(
-                                        text = formatMoney(totalOwedToYou, primarySymbol, primaryCode),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.18f),
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = "You owe",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.84f),
-                                    )
-                                    TnumText(
-                                        text = formatMoney(totalYouOwe, primarySymbol, primaryCode),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (extraCurrencies.isNotEmpty()) {
+                        .align(Alignment.TopCenter)
+                        .padding(top = outerPadding.calculateTopPadding()),
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = lazyPadding,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item {
+                    AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                        val greetingName = user?.fullName?.split(" ")?.firstOrNull()
+                            ?: user?.email?.substringBefore("@")
+                            ?: "there"
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                extraCurrencies.forEach { extra ->
-                                    val prefix = when {
-                                        extra.net > 0L -> "+"
-                                        extra.net < 0L -> "-"
-                                        else -> ""
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = Color.White.copy(alpha = 0.20f),
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Hey, $greetingName",
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${activeGroups.size} active group${if (activeGroups.size == 1) "" else "s"}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SplitsyLogoMark(size = 38.dp, showFrame = true)
+                                    AvatarBadge(
+                                        name = user?.fullName ?: user?.email ?: "Me",
+                                        size = 40.dp,
+                                        avatarUrl = user?.avatarUrl,
+                                        modifier = Modifier.clickable(onClick = onOpenAccount),
+                                    )
+                                }
+                            }
+                            SplitsySpectrumBar()
+                        }
+                    }
+                }
+
+                // Net Balance Hero Card (adapts horizontally on wide/landscape screens)
+                item {
+                    AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Brush.linearGradient(SplitsyHeroGradient))
+                                .padding(if (adaptive.isCompactWidth) 16.dp else 20.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (adaptive.isMediumOrExpandedWidth) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     ) {
-                                        Text(
-                                            text = "${extra.code}: $prefix${formatMoney(kotlin.math.abs(extra.net), extra.symbol, extra.code)}",
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = Color.White,
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    netBalance > 0 -> "Overall, you are owed"
+                                                    netBalance < 0 -> "Overall, you owe"
+                                                    else -> "Overall balance"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = Color.White.copy(alpha = 0.88f),
+                                            )
+                                            TnumText(
+                                                text = if (netBalance == 0L) "All settled up" else formatMoney(kotlin.math.abs(netBalance), primarySymbol, primaryCode),
+                                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = Color.White,
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            HeroStatTile(
+                                                label = "Owed to you",
+                                                amount = formatMoney(totalOwedToYou, primarySymbol, primaryCode),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroStatTile(
+                                                label = "You owe",
+                                                amount = formatMoney(totalYouOwe, primarySymbol, primaryCode),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = when {
+                                            netBalance > 0 -> "Overall, you are owed"
+                                            netBalance < 0 -> "Overall, you owe"
+                                            else -> "Overall balance"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                    )
+                                    TnumText(
+                                        text = if (netBalance == 0L) "All settled up" else formatMoney(kotlin.math.abs(netBalance), primarySymbol, primaryCode),
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = Color.White,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        HeroStatTile(
+                                            label = "Owed to you",
+                                            amount = formatMoney(totalOwedToYou, primarySymbol, primaryCode),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HeroStatTile(
+                                            label = "You owe",
+                                            amount = formatMoney(totalYouOwe, primarySymbol, primaryCode),
+                                            modifier = Modifier.weight(1f),
                                         )
                                     }
                                 }
+
+                                if (extraCurrencies.isNotEmpty()) {
+                                    val currencyScroll = rememberScrollState()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalFadingEdge(currencyScroll)
+                                            .horizontalScroll(currencyScroll),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        extraCurrencies.forEach { extra ->
+                                            val prefix = when {
+                                                extra.net > 0L -> "+"
+                                                extra.net < 0L -> "-"
+                                                else -> ""
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = Color.White.copy(alpha = 0.20f),
+                                            ) {
+                                                Text(
+                                                    text = "${extra.code}: $prefix${formatMoney(kotlin.math.abs(extra.net), extra.symbol, extra.code)}",
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // One-time phone setup prompt for existing accounts missing a phone number
-            if (user != null && user.phoneNumber.isNullOrBlank()) {
+                // One-time phone setup prompt for existing accounts missing a phone number
+                if (user != null && user.phoneNumber.isNullOrBlank()) {
+                    item {
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                            Surface(
+                                onClick = onOpenAccount,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = SplitsyAmber.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, SplitsyAmber.copy(alpha = 0.45f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Phone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Add your phone number",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                        Text(
+                                            text = "One-time setup so you can also sign in with your mobile number.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = "Set up",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick Actions (soft fading horizontal edges)
                 item {
-                    Surface(
-                        onClick = onOpenAccount,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = SplitsyAmber.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, SplitsyAmber.copy(alpha = 0.45f)),
-                    ) {
+                    AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                        val actionsScroll = rememberScrollState()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                .horizontalFadingEdge(actionsScroll)
+                                .horizontalScroll(actionsScroll),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Phone,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
+                            QuickActionPill(
+                                icon = Icons.Rounded.Bolt,
+                                label = "Quick Split",
+                                highlighted = true,
+                                onClick = onQuickSplit,
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Add your phone number",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                )
-                                Text(
-                                    text = "One-time setup so you can also sign in with your mobile number.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                text = "Set up",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
+                            QuickActionPill(
+                                icon = Icons.Rounded.GroupAdd,
+                                label = "New Group",
+                                onClick = onCreateGroup,
+                            )
+                            QuickActionPill(
+                                icon = Icons.Rounded.PersonAdd,
+                                label = "Add Friend",
+                                onClick = onAddFriend,
+                            )
+                            QuickActionPill(
+                                icon = Icons.Rounded.Link,
+                                label = "Join by Link",
+                                onClick = { showJoinDialog = true },
                             )
                         }
                     }
                 }
-            }
 
-            // Quick Actions
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    QuickActionPill(
-                        icon = Icons.Rounded.Bolt,
-                        label = "Quick Split",
-                        highlighted = true,
-                        onClick = onQuickSplit,
-                    )
-                    QuickActionPill(
-                        icon = Icons.Rounded.GroupAdd,
-                        label = "New Group",
-                        onClick = onCreateGroup,
-                    )
-                    QuickActionPill(
-                        icon = Icons.Rounded.PersonAdd,
-                        label = "Add Friend",
-                        onClick = onAddFriend,
-                    )
-                    QuickActionPill(
-                        icon = Icons.Rounded.Link,
-                        label = "Join by Link",
-                        onClick = { showJoinDialog = true },
-                    )
-                }
-            }
-
-            if (!error.isNullOrBlank()) {
-                item {
-                    SplityCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Connection issue",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                text = error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            OutlinedButton(onClick = onRefresh) {
-                                Text("Retry")
+                if (!error.isNullOrBlank()) {
+                    item {
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                            SplityCard {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Connection issue",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    Text(
+                                        text = error,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedButton(onClick = onRefresh) {
+                                        Text("Retry")
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Search & Filter Chips
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search groups or members...") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GroupFilter.entries.forEach { filter ->
-                            FilterChip(
-                                selected = selectedFilter == filter,
-                                onClick = { selectedFilter = filter },
-                                label = { Text(filter.label) },
+                // Search & Filter Chips
+                item {
+                    AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search groups or members...") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
                             )
+                            val filterScroll = rememberScrollState()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalFadingEdge(filterScroll)
+                                    .horizontalScroll(filterScroll),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                GroupFilter.entries.forEach { filter ->
+                                    FilterChip(
+                                        selected = selectedFilter == filter,
+                                        onClick = { selectedFilter = filter },
+                                        label = { Text(filter.label, maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            if (filteredGroups.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Groups,
-                        title = if (groups.isEmpty()) "No groups yet" else "No matching groups",
-                        subtitle = if (groups.isEmpty()) {
-                            "Create a group for a trip, flat, or outing and start splitting expenses."
-                        } else {
-                            "Try clearing your search or switching the filter chip above."
-                        },
-                        actionLabel = if (groups.isEmpty()) "Create your first group" else null,
-                        onAction = if (groups.isEmpty()) onCreateGroup else null,
-                    )
-                }
-            } else {
-                items(filteredGroups, key = { it.id }) { group ->
-                    GroupCard(
-                        group = group,
-                        onClick = { onOpenGroup(group.id) },
-                        onToggleStar = { onToggleStar(group) },
-                        onToggleArchive = { onToggleArchive(group) },
-                    )
+                if (filteredGroups.isEmpty()) {
+                    item {
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.Groups,
+                                title = if (groups.isEmpty()) "No groups yet" else "No matching groups",
+                                subtitle = if (groups.isEmpty()) {
+                                    "Create a group for a trip, flat, or outing and start splitting expenses."
+                                } else {
+                                    "Try clearing your search or switching the filter chip above."
+                                },
+                                actionLabel = if (groups.isEmpty()) "Create your first group" else null,
+                                onAction = if (groups.isEmpty()) onCreateGroup else null,
+                            )
+                        }
+                    }
+                } else if (adaptive.isTwoColumnGrid) {
+                    val rows = filteredGroups.chunked(2)
+                    items(rows, key = { row -> row.joinToString("-") { it.id } }) { rowGroups ->
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                rowGroups.forEach { group ->
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        GroupCard(
+                                            group = group,
+                                            onClick = { onOpenGroup(group.id) },
+                                            onToggleStar = { onToggleStar(group) },
+                                            onToggleArchive = { onToggleArchive(group) },
+                                        )
+                                    }
+                                }
+                                if (rowGroups.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(filteredGroups, key = { it.id }) { group ->
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxDashboardWidth) {
+                            GroupCard(
+                                group = group,
+                                isBusy = group.id in busyGroupIds,
+                                onClick = { onOpenGroup(group.id) },
+                                onToggleStar = { onToggleStar(group) },
+                                onToggleArchive = { onToggleArchive(group) },
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        TopStatusBarScrim()
     }
 
     if (showJoinDialog) {
@@ -505,6 +615,34 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HeroStatTile(
+    label: String,
+    amount: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.18f),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.84f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TnumText(
+                text = amount,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+            )
+        }
+    }
+}
+
+@Composable
 private fun QuickActionPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
@@ -516,7 +654,7 @@ private fun QuickActionPill(
         shape = RoundedCornerShape(14.dp),
         color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
         tonalElevation = if (highlighted) 2.dp else 1.dp,
-        border = if (highlighted) null else androidx.compose.foundation.BorderStroke(1.dp, LocalSplityColors.current.subtleBorder),
+        border = if (highlighted) null else BorderStroke(1.dp, LocalSplityColors.current.subtleBorder),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -533,6 +671,8 @@ private fun QuickActionPill(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = if (highlighted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -541,6 +681,7 @@ private fun QuickActionPill(
 @Composable
 private fun GroupCard(
     group: GroupSummaryDto,
+    isBusy: Boolean = false,
     onClick: () -> Unit,
     onToggleStar: () -> Unit,
     onToggleArchive: () -> Unit,
@@ -593,14 +734,14 @@ private fun GroupCard(
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                IconButton(onClick = onToggleStar, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onToggleStar, enabled = !isBusy, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = if (group.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                         contentDescription = "Star group",
                         tint = if (group.isStarred) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = onToggleArchive, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onToggleArchive, enabled = !isBusy, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Archive,
                         contentDescription = if (group.isArchived) "Unarchive" else "Archive",

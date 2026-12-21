@@ -8,19 +8,23 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -64,7 +68,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -80,20 +84,25 @@ import app.splity.android.core.isValidPhoneNumber
 import app.splity.android.core.isValidUpiId
 import app.splity.android.core.normalizeUpiId
 import app.splity.android.data.model.AuthenticatedUser
+import app.splity.android.ui.components.AdaptiveCenteredBox
 import app.splity.android.ui.components.AvatarBadge
 import app.splity.android.ui.components.SplitsyGradientButton
 import app.splity.android.ui.components.SplitsySpectrumBar
 import app.splity.android.ui.components.SplityCard
+import app.splity.android.ui.components.TopStatusBarScrim
 import app.splity.android.ui.components.UpiPaymentQrCard
+import app.splity.android.ui.components.rememberAdaptiveMetrics
+import app.splity.android.ui.components.rememberSafeLazyPadding
 import app.splity.android.ui.theme.LocalSplityColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AccountScreen(
+    outerPadding: PaddingValues = PaddingValues(0.dp),
     user: AuthenticatedUser?,
     themeMode: String,
     isProfileSaving: Boolean,
@@ -107,6 +116,7 @@ fun AccountScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val adaptive = rememberAdaptiveMetrics()
     var showLogsSheet by remember { mutableStateOf(false) }
     var showQrPreview by remember { mutableStateOf(false) }
 
@@ -153,399 +163,437 @@ fun AccountScreen(
         (existingPhone == null && phoneInput.trim().isNotEmpty())
 
     val semantic = LocalSplityColors.current
+    val lazyPadding = rememberSafeLazyPadding(
+        outerPadding = outerPadding,
+        horizontal = adaptive.screenHorizontalPadding,
+        extraTop = 10.dp,
+        extraBottom = 96.dp,
+    )
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Account", style = MaterialTheme.typography.headlineMedium)
-                SplitsySpectrumBar()
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
+            contentPadding = lazyPadding,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Account", style = MaterialTheme.typography.headlineMedium)
+                        SplitsySpectrumBar()
+                    }
+                }
             }
-        }
 
-        // Profile Photo + Identity Card
-        item {
-            SplityCard {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.BottomEnd) {
-                            AvatarBadge(
-                                name = user?.fullName ?: user?.email ?: "S",
-                                size = 72.dp,
-                                avatarUrl = user?.avatarUrl,
-                            )
-                            Surface(
-                                onClick = {
-                                    if (!isAvatarBusy) {
-                                        photoPicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
-                                    }
-                                },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
-                                modifier = Modifier.size(26.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (isAvatarBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(12.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CameraAlt,
-                                            contentDescription = "Change profile photo",
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = user?.fullName ?: "Splitsy User",
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (!user?.email.isNullOrBlank()) {
-                                Text(
-                                    text = user?.email.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+            // Profile Photo + Identity Card
+            item {
+                AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                    SplityCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                if (existingPhone != null) {
+                                Box(contentAlignment = Alignment.BottomEnd) {
+                                    AvatarBadge(
+                                        name = user?.fullName ?: user?.email ?: "S",
+                                        size = 72.dp,
+                                        avatarUrl = user?.avatarUrl,
+                                    )
                                     Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = semantic.positiveContainer,
+                                        onClick = {
+                                            if (!isAvatarBusy) {
+                                                photoPicker.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                )
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
+                                        modifier = Modifier.size(26.dp),
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Verified,
-                                                contentDescription = null,
-                                                tint = semantic.positive,
-                                                modifier = Modifier.size(12.dp),
-                                            )
-                                            Text(
-                                                text = existingPhone,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = semantic.positive,
-                                            )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (isAvatarBusy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(12.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CameraAlt,
+                                                    contentDescription = "Change profile photo",
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                                if (!user?.upiId.isNullOrBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = user?.fullName ?: "Splitsy User",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (!user?.email.isNullOrBlank()) {
                                         Text(
-                                            text = "UPI Ready",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            text = user?.email.orEmpty(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (existingPhone != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = semantic.positiveContainer,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Verified,
+                                                        contentDescription = null,
+                                                        tint = semantic.positive,
+                                                        modifier = Modifier.size(12.dp),
+                                                    )
+                                                    Text(
+                                                        text = existingPhone,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = semantic.positive,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (!user?.upiId.isNullOrBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                            ) {
+                                                Text(
+                                                    text = "UPI Ready",
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                            enabled = !isAvatarBusy,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (user?.avatarUrl != null) "Change photo" else "Upload photo")
-                        }
-
-                        if (!user?.avatarUrl.isNullOrBlank()) {
-                            OutlinedButton(
-                                onClick = onRemoveAvatar,
-                                enabled = !isAvatarBusy,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove photo", modifier = Modifier.size(18.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    },
+                                    enabled = !isAvatarBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (user?.avatarUrl != null) "Change photo" else "Upload photo",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                if (!user?.avatarUrl.isNullOrBlank()) {
+                                    OutlinedButton(
+                                        onClick = onRemoveAvatar,
+                                        enabled = !isAvatarBusy,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove photo", modifier = Modifier.size(18.dp))
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Profile, Phone Number & My UPI ID Card
-        item {
-            SplityCard {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Column {
-                            Text("Profile & UPI Settings", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Friends see your photo & UPI QR automatically when paying you",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = fullName,
-                        onValueChange = { fullName = it },
-                        label = { Text("Full name") },
-                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                        isError = fullName.isNotEmpty() && !nameValid,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    )
-
-                    if (existingPhone != null) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
+            // Profile, Phone Number & My UPI ID Card
+            item {
+                AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                    SplityCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Phone,
+                                    imageVector = Icons.Rounded.AccountBalanceWallet,
                                     contentDescription = null,
-                                    tint = semantic.positive,
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column {
+                                    Text("Profile & UPI Settings", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = existingPhone,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    )
-                                    Text(
-                                        text = "One-time setup complete · Used for phone login",
+                                        text = "Friends see your photo & UPI QR automatically when paying you",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Locked",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                            }
+
+                            OutlinedTextField(
+                                value = fullName,
+                                onValueChange = { fullName = it },
+                                label = { Text("Full name") },
+                                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                                isError = fullName.isNotEmpty() && !nameValid,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            )
+
+                            if (existingPhone != null) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Phone,
+                                            contentDescription = null,
+                                            tint = semantic.positive,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = existingPhone,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            )
+                                            Text(
+                                                text = "One-time setup complete · Used for phone login",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "Locked",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    value = phoneInput,
+                                    onValueChange = { phoneInput = it },
+                                    label = { Text("Phone number (One-time setup)") },
+                                    placeholder = { Text("+91 98765 43210") },
+                                    supportingText = {
+                                        Text(
+                                            if (!phoneValid) {
+                                                "Enter a valid 10-digit mobile number or include country code."
+                                            } else {
+                                                "Set once and locked — lets you sign in with your phone number."
+                                            },
+                                        )
+                                    },
+                                    isError = !phoneValid,
+                                    leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Phone,
+                                        imeAction = ImeAction.Next,
+                                    ),
                                 )
                             }
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = phoneInput,
-                            onValueChange = { phoneInput = it },
-                            label = { Text("Phone number (One-time setup)") },
-                            placeholder = { Text("+91 98765 43210") },
-                            supportingText = {
-                                Text(
-                                    if (!phoneValid) {
-                                        "Enter a valid 10-digit mobile number or include country code."
-                                    } else {
-                                        "Set once and locked — lets you sign in with your phone number."
-                                    },
-                                )
-                            },
-                            isError = !phoneValid,
-                            leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Phone,
-                                imeAction = ImeAction.Next,
-                            ),
-                        )
-                    }
 
-                    OutlinedTextField(
-                        value = upiInput,
-                        onValueChange = { upiInput = it },
-                        label = { Text("My UPI ID (optional)") },
-                        placeholder = { Text("yourname@okicici or 9876543210@ybl") },
-                        supportingText = {
-                            Text(
-                                if (!upiValid) {
-                                    "Enter a valid UPI ID (e.g. yourname@okicici)"
-                                } else {
-                                    "Used to generate instant Scan & Pay QR codes whenever someone owes you"
+                            OutlinedTextField(
+                                value = upiInput,
+                                onValueChange = { upiInput = it },
+                                label = { Text("My UPI ID (optional)") },
+                                placeholder = { Text("yourname@okicici or 9876543210@ybl") },
+                                supportingText = {
+                                    Text(
+                                        if (!upiValid) {
+                                            "Enter a valid UPI ID (e.g. yourname@okicici)"
+                                        } else {
+                                            "Used to generate instant Scan & Pay QR codes whenever someone owes you"
+                                        },
+                                    )
                                 },
+                                isError = !upiValid,
+                                leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null) },
+                                trailingIcon = {
+                                    if (normalizedUpi != null && upiValid) {
+                                        TextButton(onClick = { showQrPreview = !showQrPreview }) {
+                                            Text(if (showQrPreview) "Hide QR" else "Show QR")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Done,
+                                ),
                             )
-                        },
-                        isError = !upiValid,
-                        leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null) },
-                        trailingIcon = {
-                            if (normalizedUpi != null && upiValid) {
-                                TextButton(onClick = { showQrPreview = !showQrPreview }) {
-                                    Text(if (showQrPreview) "Hide QR" else "Show QR")
+
+                            AnimatedVisibility(visible = showQrPreview && normalizedUpi != null && upiValid) {
+                                UpiPaymentQrCard(
+                                    payeeName = fullName.trim().ifEmpty { user?.fullName ?: "Splitsy User" },
+                                    upiId = normalizedUpi,
+                                    note = "Splitsy Payment",
+                                    onCopyUpi = { onShowMessage("Copied UPI ID: $it") },
+                                )
+                            }
+
+                            SplitsyGradientButton(
+                                text = if (isProfileSaving) "Saving..." else "Save profile & UPI",
+                                onClick = {
+                                    onSaveProfile(
+                                        fullName.trim(),
+                                        normalizedUpi,
+                                        if (existingPhone == null) phoneInput.trim().ifEmpty { null } else null,
+                                    )
+                                },
+                                enabled = !isProfileSaving && nameValid && upiValid && phoneValid && hasChanges,
+                                isLoading = isProfileSaving,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Appearance Card
+            item {
+                AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                    SplityCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                            }
+                            val options = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                options.forEachIndexed { idx, (key, label) ->
+                                    SegmentedButton(
+                                        selected = themeMode == key,
+                                        onClick = { onThemeChange(key) },
+                                        shape = SegmentedButtonDefaults.itemShape(idx, options.size),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Done,
-                        ),
-                    )
-
-                    AnimatedVisibility(visible = showQrPreview && normalizedUpi != null && upiValid) {
-                        UpiPaymentQrCard(
-                            payeeName = fullName.trim().ifEmpty { user?.fullName ?: "Splitsy User" },
-                            upiId = normalizedUpi,
-                            note = "Splitsy Payment",
-                            onCopyUpi = { onShowMessage("Copied UPI ID: $it") },
-                        )
+                        }
                     }
-
-                    SplitsyGradientButton(
-                        text = if (isProfileSaving) "Saving..." else "Save profile & UPI",
-                        onClick = {
-                            onSaveProfile(
-                                fullName.trim(),
-                                normalizedUpi,
-                                if (existingPhone == null) phoneInput.trim().ifEmpty { null } else null,
-                            )
-                        },
-                        enabled = !isProfileSaving && nameValid && upiValid && phoneValid && hasChanges,
-                        isLoading = isProfileSaving,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
-        }
 
-        // Appearance Card
-        item {
-            SplityCard {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Appearance", style = MaterialTheme.typography.titleMedium)
-                    }
-                    val options = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        options.forEachIndexed { idx, (key, label) ->
-                            SegmentedButton(
-                                selected = themeMode == key,
-                                onClick = { onThemeChange(key) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, options.size),
+            if (BuildConfig.DEBUG) {
+                item {
+                    AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                        SplityCard(onClick = { showLogsSheet = true }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(label)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("Debug Logs", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            text = "Inspect live network, auth & app logs",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Text("View", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (BuildConfig.DEBUG) {
             item {
-                SplityCard(onClick = { showLogsSheet = true }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Column {
-                                Text("Debug Logs", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "Inspect live network, auth & app logs",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Text("View", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text("Sign out")
                     }
+                }
+            }
+
+            item {
+                AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                    Text(
+                        text = "Splitsy · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Created by Parth Pethia",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
 
-        item {
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.size(8.dp))
-                Text("Sign out")
-            }
-        }
-
-        item {
-            Text(
-                text = "Splitsy · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Created by Parth Pethia",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+        TopStatusBarScrim()
     }
 
     if (BuildConfig.DEBUG && showLogsSheet) {
@@ -563,7 +611,6 @@ private fun prepareAvatarUpload(
             val mime = contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
             return@runCatching Triple(rawBytes, mime, "avatar.jpg")
         }
-        // Downscale large camera photos so uploads stay crisp & well under the 5 MB API cap
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
         var sampleSize = 1
@@ -589,7 +636,8 @@ private fun DebugLogsSheet(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(480.dp)
+                .navigationBarsPadding()
+                .heightIn(min = 240.dp, max = 480.dp)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -612,7 +660,7 @@ private fun DebugLogsSheet(onDismiss: () -> Unit) {
                 items(logs.asReversed()) { entry ->
                     val color = when (entry.level) {
                         LogLevel.ERROR -> MaterialTheme.colorScheme.error
-                        LogLevel.WARN -> androidx.compose.ui.graphics.Color(0xFFD97706)
+                        LogLevel.WARN -> Color(0xFFD97706)
                         LogLevel.NET -> MaterialTheme.colorScheme.primary
                         LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
                     }

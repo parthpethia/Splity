@@ -288,6 +288,7 @@ export type SplittingOptions = {
 export const friendFormSchema = z.object({
   name: z.string().trim().min(2, 'min2').max(50, 'max50'),
   email: z.string().trim().email('invalidEmail').or(z.literal('')).optional(),
+  friendUserId: z.string().uuid().optional(),
 })
 
 export type FriendFormValues = z.infer<typeof friendFormSchema>

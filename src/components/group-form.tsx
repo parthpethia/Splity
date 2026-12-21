@@ -653,21 +653,28 @@ export function GroupForm({
             </Button>
           )}
         </div>
-
-        {enableGroupDeletion && group && !group.deleteAt && (
-          <Card className="mt-8 border-red-700">
-            <CardHeader>
-              <CardTitle className="text-red-700">
-                {t('Delete.title')}
-              </CardTitle>
-              <CardDescription>{t('Delete.description')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <DeleteGroupButton group={group} />
-            </CardContent>
-          </Card>
-        )}
       </form>
+
+      {group && !group.deleteAt && !group.isDirect && (
+        <Card className="mt-8 border-destructive/40">
+          <CardHeader>
+            <CardTitle className="text-destructive">
+              {t('Delete.title')}
+            </CardTitle>
+            <CardDescription>
+              {enableGroupDeletion
+                ? t('Delete.description')
+                : 'Permanently delete this group, including all its expenses, balances, and comments for every member. This cannot be undone.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DeleteGroupButton
+              group={group}
+              enableScheduledDeletion={enableGroupDeletion}
+            />
+          </CardContent>
+        </Card>
+      )}
     </Form>
   )
 }

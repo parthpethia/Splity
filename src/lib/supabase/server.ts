@@ -1,7 +1,25 @@
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getSupabaseConfig, requireSupabaseConfig } from './config'
+
+/**
+ * Creates a stateless implicit-flow Supabase client for recovery emails so
+ * reset links work across browsers and email apps without requiring a local
+ * PKCE `code_verifier` cookie.
+ */
+export function createImplicitAuthClient() {
+  const { url, publishableKey } = requireSupabaseConfig()
+  return createSupabaseClient(url, publishableKey, {
+    auth: {
+      flowType: 'implicit',
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  })
+}
 
 export type AuthenticatedUser = {
   id: string

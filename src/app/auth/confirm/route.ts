@@ -22,6 +22,19 @@ export async function GET(request: NextRequest) {
       : (resolveOriginFromHeaders(request.headers) ?? origin)
 
   if (tokenHash && type) {
+    // Do not consume single-use recovery tokens on a server GET (email security
+    // scanners often prefetch links). Forward to /reset-password so client JS
+    // verifies the token_hash in the user's browser.
+    if (isRecovery) {
+      const resetUrl = new URL(`${redirectOrigin}/reset-password`)
+      resetUrl.searchParams.set('token_hash', tokenHash)
+      resetUrl.searchParams.set('type', type)
+      if (next && next !== '/reset-password') {
+        resetUrl.searchParams.set('next', next)
+      }
+      return NextResponse.redirect(resetUrl)
+    }
+
     const supabase = await createClient()
     const { data, error } = await supabase.auth.verifyOtp({
       type,

@@ -24,6 +24,8 @@ data class GroupDetailUiState(
     val isRefreshing: Boolean = false,
     val isLoadingMoreExpenses: Boolean = false,
     val isSaving: Boolean = false,
+    val isSubmittingComment: Boolean = false,
+    val invitingParticipantIds: Set<String> = emptySet(),
     val error: String? = null,
     val data: GroupScreenResponse? = null,
     val selectedExpense: ExpenseDetailDto? = null,
@@ -37,30 +39,59 @@ class GroupDetailViewModel(
     private val _uiState = MutableStateFlow(GroupDetailUiState())
     val uiState: StateFlow<GroupDetailUiState> = _uiState.asStateFlow()
 
+    @Volatile
+    private var activeGroupId: String? = null
+
     fun load(groupId: String, refresh: Boolean = false) {
+        activeGroupId = groupId
         val isDifferentGroup = _uiState.value.data?.group?.id != groupId
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isLoading = !refresh && isDifferentGroup,
-                isRefreshing = refresh,
-                data = if (isDifferentGroup) null else _uiState.value.data,
-                error = null,
-            )
+            val cached = if (!refresh && isDifferentGroup) {
+                apiClient.getCachedGroupDetail(groupId)
+            } else {
+                null
+            }
+            if (activeGroupId != groupId) return@launch
+
+            if (cached != null) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    data = cached,
+                    error = null,
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = !refresh && isDifferentGroup,
+                    isRefreshing = refresh,
+                    data = if (isDifferentGroup) null else _uiState.value.data,
+                    error = null,
+                )
+            }
+
             runCatching { apiClient.getGroupDetail(groupId) }
                 .onSuccess { res ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        data = res,
-                        error = null,
-                    )
+                    if (activeGroupId == groupId) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            data = res,
+                            error = null,
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = err.message ?: "Failed to load group.",
-                    )
+                    if (activeGroupId == groupId) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = if (_uiState.value.data == null) {
+                                err.message ?: "Failed to load group."
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
         }
     }
@@ -93,8 +124,9 @@ class GroupDetailViewModel(
     }
 
     fun claimParticipant(groupId: String, participantId: String?, onMessage: (String) -> Unit) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSaving = true)
             runCatching {
                 apiClient.patchGroup(groupId, PatchGroupRequest(claimParticipantId = participantId))
             }
@@ -111,6 +143,8 @@ class GroupDetailViewModel(
     }
 
     fun toggleSimplifyDebts(groupId: String, simplify: Boolean, onMessage: (String) -> Unit) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
             runCatching {
                 apiClient.patchGroup(
@@ -122,21 +156,30 @@ class GroupDetailViewModel(
                 )
             }
                 .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSaving = false)
                     load(groupId, refresh = true)
                     onMessage(if (simplify) "Simplify debts enabled" else "Simplify debts disabled")
                 }
                 .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
                     onMessage(err.message ?: "Update failed")
                 }
         }
     }
 
     fun inviteParticipant(groupId: String, participantId: String, onMessage: (String) -> Unit) {
+        if (participantId in _uiState.value.invitingParticipantIds) return
+        _uiState.value = _uiState.value.copy(
+            invitingParticipantIds = _uiState.value.invitingParticipantIds + participantId,
+        )
         viewModelScope.launch {
             runCatching {
                 apiClient.inviteGroupParticipant(groupId, participantId)
             }
                 .onSuccess { res ->
+                    _uiState.value = _uiState.value.copy(
+                        invitingParticipantIds = _uiState.value.invitingParticipantIds - participantId,
+                    )
                     val r = res.inviteResult
                     val msg = when {
                         r.alreadyJoined -> r.reason ?: "Already on Splitsy — linked!"
@@ -147,6 +190,9 @@ class GroupDetailViewModel(
                     onMessage(msg)
                 }
                 .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        invitingParticipantIds = _uiState.value.invitingParticipantIds - participantId,
+                    )
                     onMessage(err.message ?: "Could not send invite")
                 }
         }
@@ -163,8 +209,9 @@ class GroupDetailViewModel(
         onSuccess: () -> Unit,
         onError: (String) -> Unit,
     ) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSaving = true)
             runCatching {
                 apiClient.patchGroup(
                     groupId,
@@ -193,6 +240,31 @@ class GroupDetailViewModel(
         }
     }
 
+    fun deleteGroup(
+        groupId: String,
+        onDeleted: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
+        viewModelScope.launch {
+            runCatching { apiClient.deleteGroup(groupId) }
+                .onSuccess {
+                    activeGroupId = null
+                    _uiState.value = _uiState.value.copy(
+                        isSaving = false,
+                        data = null,
+                        selectedExpense = null,
+                    )
+                    onDeleted()
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSaving = false)
+                    onError(err.message ?: "Could not delete group")
+                }
+        }
+    }
+
     fun recordSettlement(
         groupId: String,
         fromId: String,
@@ -201,8 +273,9 @@ class GroupDetailViewModel(
         note: String?,
         onDone: (String) -> Unit,
     ) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSaving = true)
             runCatching {
                 apiClient.createExpense(
                     groupId,
@@ -243,8 +316,9 @@ class GroupDetailViewModel(
         onSuccess: () -> Unit,
         onError: (String) -> Unit,
     ) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSaving = true)
             val request = CreateExpenseRequest(
                 participantId = _uiState.value.data?.myParticipantId,
                 expenseFormValues = payload,
@@ -269,8 +343,9 @@ class GroupDetailViewModel(
     }
 
     fun deleteExpense(groupId: String, expenseId: String, onDone: (String) -> Unit) {
+        if (_uiState.value.isSaving) return
+        _uiState.value = _uiState.value.copy(isSaving = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSaving = true)
             runCatching {
                 apiClient.deleteExpense(groupId, expenseId, _uiState.value.data?.myParticipantId)
             }
@@ -287,8 +362,19 @@ class GroupDetailViewModel(
     }
 
     fun loadExpenseDetail(groupId: String, expenseId: String) {
+        val cached = apiClient.getCachedExpenseDetail(groupId, expenseId)?.expense
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoadingExpense = true)
+            if (cached != null) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingExpense = false,
+                    selectedExpense = cached,
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingExpense = true,
+                    selectedExpense = null,
+                )
+            }
             runCatching { apiClient.getExpenseDetail(groupId, expenseId) }
                 .onSuccess { res ->
                     _uiState.value = _uiState.value.copy(
@@ -307,6 +393,8 @@ class GroupDetailViewModel(
     }
 
     fun addComment(groupId: String, expenseId: String, content: String, onError: (String) -> Unit) {
+        if (_uiState.value.isSubmittingComment) return
+        _uiState.value = _uiState.value.copy(isSubmittingComment = true)
         viewModelScope.launch {
             runCatching {
                 apiClient.addComment(
@@ -319,21 +407,31 @@ class GroupDetailViewModel(
                 )
             }
                 .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSubmittingComment = false)
                     loadExpenseDetail(groupId, expenseId)
                     load(groupId, refresh = true)
                 }
-                .onFailure { err -> onError(err.message ?: "Failed to post comment") }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSubmittingComment = false)
+                    onError(err.message ?: "Failed to post comment")
+                }
         }
     }
 
     fun deleteComment(groupId: String, expenseId: String, commentId: String, onError: (String) -> Unit) {
+        if (_uiState.value.isSubmittingComment) return
+        _uiState.value = _uiState.value.copy(isSubmittingComment = true)
         viewModelScope.launch {
             runCatching { apiClient.deleteComment(groupId, expenseId, commentId) }
                 .onSuccess {
+                    _uiState.value = _uiState.value.copy(isSubmittingComment = false)
                     loadExpenseDetail(groupId, expenseId)
                     load(groupId, refresh = true)
                 }
-                .onFailure { err -> onError(err.message ?: "Could not delete comment") }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(isSubmittingComment = false)
+                    onError(err.message ?: "Could not delete comment")
+                }
         }
     }
 

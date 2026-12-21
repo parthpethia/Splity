@@ -5,7 +5,7 @@ import { looksLikePhoneInput, normalizePhoneNumber } from '@/lib/phone'
 import { prisma } from '@/lib/prisma'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { sanitizeNextPath } from '@/lib/supabase/redirect'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createImplicitAuthClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -229,7 +229,7 @@ export async function forgotPasswordAction(
       ? `/reset-password?next=${encodeURIComponent(nextPath)}`
       : '/reset-password'
   const baseUrl = await resolveRequestBaseUrl()
-  const supabase = await createClient()
+  const supabase = createImplicitAuthClient()
 
   const { error } = await supabase.auth.resetPasswordForEmail(resolved.email, {
     redirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(resetTarget)}`,
@@ -247,7 +247,7 @@ export async function forgotPasswordAction(
 
   return {
     message: resolved.viaPhone
-      ? 'Password reset link sent! Check the email inbox linked to your phone number.'
-      : GENERIC_RESET_MESSAGE,
+      ? 'Password reset link sent! Check the email inbox linked to your phone number (active for ~10 minutes).'
+      : `${GENERIC_RESET_MESSAGE} The link stays active for ~10 minutes.`,
   }
 }

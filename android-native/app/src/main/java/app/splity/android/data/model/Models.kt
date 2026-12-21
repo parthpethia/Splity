@@ -426,6 +426,38 @@ data class ExpenseDetailResponse(
 data class AddFriendRequest(
     val name: String,
     val email: String? = null,
+    val friendUserId: String? = null,
+)
+
+@Serializable
+data class ContactMatchInput(
+    val id: String,
+    val name: String,
+    val phones: List<String> = emptyList(),
+    val emails: List<String> = emptyList(),
+)
+
+@Serializable
+data class MatchContactsRequest(
+    val contacts: List<ContactMatchInput>,
+)
+
+@Serializable
+data class MatchedContactDto(
+    val contactId: String,
+    val splitsyUserId: String,
+    val splitsyName: String? = null,
+    val email: String? = null,
+    val phoneNumber: String? = null,
+    val avatarUrl: String? = null,
+    val upiId: String? = null,
+    val alreadyFriend: Boolean = false,
+    val friendId: String? = null,
+)
+
+@Serializable
+data class MatchContactsResponse(
+    val matches: List<MatchedContactDto> = emptyList(),
 )
 
 @Serializable

@@ -3,12 +3,13 @@
 import { AddFriendDialog } from '@/components/add-friend-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/use-toast'
 import { UserAvatar } from '@/components/user-avatar'
 import { cn, formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { ChevronRight, Loader2, Mail, Plus, QrCode, Trash2, User } from 'lucide-react'
+import { ChevronRight, Loader2, Mail, Plus, QrCode, Search, Trash2, User } from 'lucide-react'
 import { useLocale } from 'next-intl'
 import Link from 'next/link'
 import { useState } from 'react'
@@ -21,8 +22,17 @@ export function FriendsClient() {
   const removeFriend = trpc.friends.remove.useMutation()
   const sendInvite = trpc.friends.sendInvite.useMutation()
   const [invitingId, setInvitingId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
 
   const friends = data?.friends ?? []
+  const trimmedSearch = search.trim().toLowerCase()
+  const filteredFriends = trimmedSearch
+    ? friends.filter(
+        (f) =>
+          f.name.toLowerCase().includes(trimmedSearch) ||
+          (f.email && f.email.toLowerCase().includes(trimmedSearch)),
+      )
+    : friends
 
   return (
     <div className="space-y-6">
@@ -38,26 +48,44 @@ export function FriendsClient() {
         <AddFriendDialog triggerVariant="default" />
       </div>
 
+      {friends.length > 0 && (
+        <div className="relative">
+          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search friends by name or email..."
+            className="pl-9 rounded-xl"
+          />
+        </div>
+      )}
+
       {isLoading ? (
         <div className="space-y-3">
           <Skeleton className="h-20 w-full rounded-xl" />
           <Skeleton className="h-20 w-full rounded-xl" />
         </div>
-      ) : friends.length === 0 ? (
+      ) : filteredFriends.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center space-y-3">
             <User className="h-10 w-10 text-muted-foreground mx-auto" />
-            <h2 className="font-semibold text-base">No friends added yet</h2>
+            <h2 className="font-semibold text-base">
+              {friends.length === 0
+                ? 'No friends added yet'
+                : 'No matching friends'}
+            </h2>
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Add a friend or family member to split 1-on-1 expenses equally or
-              keep track of shared group balances.
+              {friends.length === 0
+                ? 'Add a friend or family member to split 1-on-1 expenses equally or keep track of shared group balances.'
+                : 'Try a different name or email address.'}
             </p>
-            <AddFriendDialog triggerVariant="default" />
+            {friends.length === 0 && <AddFriendDialog triggerVariant="default" />}
           </CardContent>
         </Card>
       ) : (
         <ul className="space-y-3">
-          {friends.map((friend) => (
+          {filteredFriends.map((friend) => (
             <li key={friend.id}>
               <Card className="splitsy-card-interactive rounded-2xl hover:border-violet-500/45">
                 <CardContent className="p-4 flex items-center justify-between gap-3">

@@ -13,6 +13,7 @@ import {
 } from '@/lib/balances'
 import { sendFriendInviteEmail, sendGroupInviteEmail } from '@/lib/email'
 import { canManageSettlement, isGroupAdmin } from '@/lib/group-admin'
+import { normalizePhoneNumber } from '@/lib/phone'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -1747,6 +1748,7 @@ export async function getUserDashboardGroups(
       participants: group.participants,
       isStarred: ug?.isStarred ?? false,
       isArchived: ug?.isArchived ?? false,
+      isAdmin: isGroupAdmin(group, userId),
       myParticipantId: myParticipant?.id ?? null,
       myBalance,
     }
@@ -2007,10 +2009,23 @@ export async function addFriend(
   userEmail: string | null,
   input: FriendFormValues,
 ) {
-  const cleanEmail = input.email?.trim().toLowerCase() || null
-  const matchedProfile = cleanEmail
-    ? await lookupProfileByEmail(cleanEmail)
-    : null
+  const requestedFriendUserId = input.friendUserId?.trim() || null
+  let cleanEmail = input.email?.trim().toLowerCase() || null
+  let matchedProfile: {
+    id: string
+    email?: string | null
+    full_name: string | null
+  } | null = null
+
+  if (requestedFriendUserId && requestedFriendUserId !== userId) {
+    matchedProfile = await lookupProfileById(requestedFriendUserId)
+    if (matchedProfile?.email && !cleanEmail) {
+      cleanEmail = matchedProfile.email.trim().toLowerCase()
+    }
+  } else if (cleanEmail) {
+    matchedProfile = await lookupProfileByEmail(cleanEmail)
+  }
+
   const friendUserId =
     matchedProfile && matchedProfile.id !== userId ? matchedProfile.id : null
 
@@ -2472,6 +2487,161 @@ export async function getFriendDetails(userId: string, friendId: string) {
     sharedGroups: sharedGroupSummaries,
     participantProfiles,
   }
+}
+
+export type ContactMatchInput = {
+  id: string
+  name: string
+  phones: string[]
+  emails: string[]
+}
+
+export type MatchedContactResult = {
+  contactId: string
+  splitsyUserId: string
+  splitsyName: string | null
+  email: string | null
+  phoneNumber: string | null
+  avatarUrl: string | null
+  upiId: string | null
+  alreadyFriend: boolean
+  friendId: string | null
+}
+
+/**
+ * Matches device contacts (phone numbers and emails) against registered
+ * Splitsy profiles and indicates whether each matched person is already in the
+ * caller's Friends list.
+ */
+export async function matchContactsOnSplitsy(
+  userId: string,
+  contacts: ContactMatchInput[],
+): Promise<MatchedContactResult[]> {
+  if (contacts.length === 0) return []
+
+  const normalizedEntries = contacts.map((contact) => {
+    const phones = Array.from(
+      new Set(
+        contact.phones
+          .map((p) => normalizePhoneNumber(p))
+          .filter((p): p is string => Boolean(p)),
+      ),
+    )
+    const emails = Array.from(
+      new Set(
+        contact.emails
+          .map((e) => e.trim().toLowerCase())
+          .filter((e) => e.includes('@')),
+      ),
+    )
+    return { id: contact.id, phones, emails }
+  })
+
+  const allPhones = Array.from(
+    new Set(normalizedEntries.flatMap((entry) => entry.phones)),
+  )
+  const allEmails = Array.from(
+    new Set(normalizedEntries.flatMap((entry) => entry.emails)),
+  )
+
+  if (allPhones.length === 0 && allEmails.length === 0) {
+    return []
+  }
+
+  type MatchedProfileRow = {
+    id: string
+    email: string | null
+    full_name: string | null
+    avatar_url: string | null
+    upi_id: string | null
+    phone_number: string | null
+  }
+
+  const [profiles, existingFriends] = await Promise.all([
+    prisma.$queryRaw<MatchedProfileRow[]>`
+      SELECT id::text, email, full_name, avatar_url, upi_id, phone_number
+      FROM public.profiles
+      WHERE id::text <> ${userId}
+        AND (
+          (${allPhones.length > 0} AND phone_number = ANY(${allPhones}))
+          OR (${allEmails.length > 0} AND lower(email) = ANY(${allEmails}))
+        )
+    `,
+    prisma.friend.findMany({
+      where: { userId },
+      select: { id: true, friendUserId: true, email: true },
+    }),
+  ])
+
+  const byPhone = new Map<string, MatchedProfileRow>()
+  const byEmail = new Map<string, MatchedProfileRow>()
+  for (const row of profiles) {
+    if (row.phone_number) {
+      byPhone.set(row.phone_number, row)
+    }
+    if (row.email) {
+      byEmail.set(row.email.trim().toLowerCase(), row)
+    }
+  }
+
+  const friendByUserId = new Map<string, string>()
+  const friendByEmail = new Map<string, string>()
+  for (const friend of existingFriends) {
+    if (friend.friendUserId) {
+      friendByUserId.set(friend.friendUserId, friend.id)
+    }
+    if (friend.email) {
+      friendByEmail.set(friend.email.trim().toLowerCase(), friend.id)
+    }
+  }
+
+  const matches: MatchedContactResult[] = []
+  for (const entry of normalizedEntries) {
+    let matched: MatchedProfileRow | undefined
+    let matchedByEmail = false
+
+    for (const phone of entry.phones) {
+      const hit = byPhone.get(phone)
+      if (hit) {
+        matched = hit
+        break
+      }
+    }
+
+    if (!matched) {
+      for (const email of entry.emails) {
+        const hit = byEmail.get(email)
+        if (hit) {
+          matched = hit
+          matchedByEmail = true
+          break
+        }
+      }
+    }
+
+    if (!matched) continue
+
+    const matchedEmailLower = matched.email?.trim().toLowerCase() ?? null
+    const existingFriendId =
+      friendByUserId.get(matched.id) ??
+      (matchedEmailLower ? friendByEmail.get(matchedEmailLower) : undefined) ??
+      null
+
+    matches.push({
+      contactId: entry.id,
+      splitsyUserId: matched.id,
+      splitsyName: matched.full_name,
+      email:
+        matchedByEmail || existingFriendId ? matched.email : null,
+      phoneNumber: matched.phone_number,
+      avatarUrl: matched.avatar_url,
+      upiId: matched.upi_id,
+      alreadyFriend: Boolean(existingFriendId),
+      friendId: existingFriendId,
+    })
+  }
+
+  return matches
 }
 
 export async function removeFriend(userId: string, friendId: string) {

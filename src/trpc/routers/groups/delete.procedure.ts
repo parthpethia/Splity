@@ -1,5 +1,7 @@
-import { scheduleGroupDeletion } from '@/lib/api'
+import { getGroup, scheduleGroupDeletion } from '@/lib/api'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
+import { isGroupAdmin } from '@/lib/group-admin'
+import { deleteGroupImmediately } from '@/lib/group-deletion'
 import { protectedProcedure } from '@/trpc/init'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -13,22 +15,46 @@ export const deleteGroupProcedure = protectedProcedure
     }),
   )
   .mutation(async ({ ctx, input: { groupId, groupName, participantId } }) => {
-    // Restoring stays available while the feature is disabled, so that groups
-    // scheduled before it was turned off can still be saved.
-    const { enableGroupDeletion } = await getRuntimeFeatureFlags()
-    if (!enableGroupDeletion) {
+    const existingGroup = await getGroup(groupId)
+    if (!existingGroup) {
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found.' })
+    }
+    if (existingGroup.isDirect) {
       throw new TRPCError({
         code: 'FORBIDDEN',
-        message: 'Group deletion is not enabled on this instance.',
+        message: 'Direct 1-on-1 groups cannot be deleted.',
       })
     }
-    try {
-      await scheduleGroupDeletion(groupId, groupName, participantId, ctx.user.id)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not delete group.'
-      if (msg.toLowerCase().includes('only the group admin')) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
-      }
-      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+    if (!isGroupAdmin(existingGroup, ctx.user.id)) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'Only the group admin can delete this group.',
+      })
     }
+    if (existingGroup.name.trim() !== groupName.trim()) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Group name does not match.',
+      })
+    }
+
+    const { enableGroupDeletion } = await getRuntimeFeatureFlags()
+    if (enableGroupDeletion) {
+      try {
+        await scheduleGroupDeletion(
+          groupId,
+          existingGroup.name,
+          participantId,
+          ctx.user.id,
+        )
+        return { deleted: false, scheduled: true }
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Could not delete group.'
+        throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+      }
+    }
+
+    await deleteGroupImmediately(groupId)
+    return { deleted: true, scheduled: false }
   })

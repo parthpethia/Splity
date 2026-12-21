@@ -154,4 +154,33 @@ class ResponseDecodingTest {
         assertEquals("riya@ybl", decoded.details.friend.upiId)
         assertEquals(-5000L, decoded.details.directBalance)
     }
+
+    @Test
+    fun matchContactsResponse_decodesMatchedContactsSafely() {
+        val payload = """
+            {
+              "matches": [
+                {
+                  "contactId": "42",
+                  "splitsyUserId": "u-priya",
+                  "splitsyName": "Priya Sharma",
+                  "email": null,
+                  "phoneNumber": "+919876543210",
+                  "avatarUrl": "https://example.com/p.png",
+                  "upiId": "priya@okicici",
+                  "alreadyFriend": false,
+                  "friendId": null
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = SplityApiClient.apiJson.decodeFromString(MatchContactsResponse.serializer(), payload)
+        assertEquals(1, decoded.matches.size)
+        assertEquals("42", decoded.matches[0].contactId)
+        assertEquals("u-priya", decoded.matches[0].splitsyUserId)
+        assertEquals("Priya Sharma", decoded.matches[0].splitsyName)
+        assertNull(decoded.matches[0].email)
+        assertTrue(!decoded.matches[0].alreadyFriend)
+    }
 }

@@ -2,6 +2,7 @@
 
 import { GroupTabs } from '@/app/groups/[groupId]/group-tabs'
 import { ShareButton } from '@/app/groups/[groupId]/share-button'
+import { DeleteGroupButton } from '@/components/delete-group-button'
 import { GroupTypeBadge } from '@/components/group-type-badge'
 import { SettleUpDialog } from '@/components/settle-up-dialog'
 import { Button } from '@/components/ui/button'
@@ -67,9 +68,18 @@ export const GroupHeader = () => {
         )}
       </div>
 
-      <div className="flex gap-2 justify-between">
+      <div className="flex gap-2 justify-between items-center">
         <GroupTabs groupId={groupId} />
-        {group && <ShareButton group={group} />}
+        {group && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ShareButton group={group} />
+            {isGroupAdmin(group, meData?.user?.id) &&
+              !group.deleteAt &&
+              !group.isDirect && (
+                <DeleteGroupButton group={group} variant="icon" />
+              )}
+          </div>
+        )}
       </div>
     </div>
   )

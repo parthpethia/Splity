@@ -16,6 +16,7 @@ import {
 } from '@/lib/api'
 import { getSuggestedReimbursements } from '@/lib/balances'
 import { getGroupAdminUserId, isGroupAdmin } from '@/lib/group-admin'
+import { deleteGroupImmediately } from '@/lib/group-deletion'
 import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { groupFormSchema } from '@/lib/schemas'
@@ -73,8 +74,6 @@ export async function GET(
       )
     }
 
-    await ensureUserGroup(auth.user.id, groupId).catch(() => {})
-
     const [
       expenses,
       totalExpenseCount,
@@ -89,6 +88,9 @@ export async function GET(
       getActivities(groupId, { offset: 0, length: 40 }),
       getCategories(),
       getProfilesByUserIds(group.participants.map((p) => p.userId)),
+      !group.isDirect
+        ? ensureUserGroup(auth.user.id, groupId).catch(() => null)
+        : Promise.resolve(null),
     ])
     const participantProfiles = buildParticipantProfileMap(
       group.participants,
@@ -228,7 +230,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ groupId: string }> },
 ) {
   const auth = await requireMobileUser()
@@ -236,6 +238,30 @@ export async function DELETE(
 
   try {
     const { groupId } = await context.params
+    const url = new URL(request.url)
+    const mode = url.searchParams.get('mode')
+
+    if (mode === 'delete') {
+      const existingGroup = await getGroup(groupId)
+      if (!existingGroup) {
+        return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
+      }
+      if (existingGroup.isDirect) {
+        return NextResponse.json(
+          { error: 'Direct 1-on-1 groups cannot be deleted.' },
+          { status: 403 },
+        )
+      }
+      if (!isGroupAdmin(existingGroup, auth.user.id)) {
+        return NextResponse.json(
+          { error: 'Only the group admin can delete this group.' },
+          { status: 403 },
+        )
+      }
+      await deleteGroupImmediately(groupId)
+      return NextResponse.json({ ok: true, deleted: true })
+    }
+
     await removeUserGroup(auth.user.id, groupId)
     return NextResponse.json({ ok: true })
   } catch (err) {

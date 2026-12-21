@@ -84,12 +84,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
+import app.splity.android.BuildConfig
 import app.splity.android.R
 import app.splity.android.core.buildUpiPayUri
 import app.splity.android.core.formatMoney
 import app.splity.android.core.generateQrBitmap
 import app.splity.android.core.initialsOf
+import app.splity.android.data.remote.ResilientDns
 import app.splity.android.ui.theme.LocalSplityColors
 import app.splity.android.ui.theme.SplitsyAmber
 import app.splity.android.ui.theme.SplitsyBrandGradient
@@ -101,11 +104,21 @@ import app.splity.android.ui.theme.SplitsyViolet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.URL
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 private object AvatarBitmapCache {
+    private val httpClient = OkHttpClient.Builder()
+        .dns(ResilientDns)
+        .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+
     private val maxCacheBytes =
         (Runtime.getRuntime().maxMemory() / 16L)
             .toInt()
@@ -118,6 +131,14 @@ private object AvatarBitmapCache {
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
 
     fun get(key: String): ImageBitmap? = cache.get(key)?.asImageBitmap()
+
+    fun fetchBytes(url: String): ByteArray? = runCatching {
+        val req = Request.Builder().url(url).get().build()
+        httpClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return@use null
+            res.body?.bytes()
+        }
+    }.getOrNull()
 
     suspend fun getOrDecode(key: String, loader: () -> Bitmap?): ImageBitmap? {
         get(key)?.let { return it }
@@ -143,23 +164,28 @@ private object AvatarBitmapCache {
     }
 }
 
+private fun resolveAvatarUrl(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.startsWith("/")) {
+        return "${BuildConfig.PROD_API_BASE_URL.trimEnd('/')}$trimmed"
+    }
+    return trimmed
+}
+
 private suspend fun loadAvatarBitmap(avatarUrl: String): ImageBitmap? =
     withContext(Dispatchers.IO) {
-        AvatarBitmapCache.getOrDecode(avatarUrl) {
+        val resolved = resolveAvatarUrl(avatarUrl)
+        AvatarBitmapCache.getOrDecode(resolved) {
             runCatching {
-                if (avatarUrl.startsWith("data:image", ignoreCase = true)) {
-                    val base64Idx = avatarUrl.indexOf("base64,")
+                if (resolved.startsWith("data:image", ignoreCase = true)) {
+                    val base64Idx = resolved.indexOf("base64,")
                     if (base64Idx < 0) return@runCatching null
-                    val payload = avatarUrl.substring(base64Idx + 7)
+                    val payload = resolved.substring(base64Idx + 7)
                     val bytes = Base64.decode(payload, Base64.DEFAULT)
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                } else if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
-                    val conn = URL(avatarUrl).openConnection().apply {
-                        connectTimeout = 8_000
-                        readTimeout = 8_000
-                        useCaches = true
-                    }
-                    conn.getInputStream().use { BitmapFactory.decodeStream(it) }
+                } else if (resolved.startsWith("http://") || resolved.startsWith("https://")) {
+                    val bytes = AvatarBitmapCache.fetchBytes(resolved) ?: return@runCatching null
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 } else {
                     null
                 }
@@ -589,7 +615,11 @@ fun UpiPaymentQrCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open UPI App (GPay / PhonePe / Paytm)")
+                    Text(
+                        text = "Open UPI App (GPay / PhonePe / Paytm)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -675,41 +705,7 @@ fun SplityCard(
 
 @Composable
 fun LoadingScreen(message: String = "Loading Splitsy...") {
-    val transition = rememberInfiniteTransition(label = "loading_pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "logo_pulse",
-    )
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SplitsyLogoMark(
-                size = 64.dp,
-                modifier = Modifier.scale(pulse),
-            )
-            CircularProgressIndicator(
-                modifier = Modifier.size(28.dp),
-                strokeWidth = 3.dp,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    CreativeSplashLoadingScreen(message = message)
 }
 
 @Composable

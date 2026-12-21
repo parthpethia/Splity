@@ -25,63 +25,105 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splity.android.core.formatTimestampRelative
 import app.splity.android.data.model.ActivityDto
+import app.splity.android.ui.components.AdaptiveCenteredBox
 import app.splity.android.ui.components.EmptyStateCard
+import app.splity.android.ui.components.SplitsySpectrumBar
 import app.splity.android.ui.components.SplityCard
+import app.splity.android.ui.components.TopStatusBarScrim
+import app.splity.android.ui.components.rememberAdaptiveMetrics
+import app.splity.android.ui.components.rememberSafeLazyPadding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityScreen(
+    outerPadding: PaddingValues = PaddingValues(0.dp),
     activities: List<ActivityDto>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenGroup: (String) -> Unit,
 ) {
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Column(modifier = Modifier.padding(bottom = 4.dp)) {
-                    Text("Activity", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        text = "Recent expenses, edits, and comments across your groups",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+    val adaptive = rememberAdaptiveMetrics()
+    val pullState = rememberPullToRefreshState()
+    val lazyPadding = rememberSafeLazyPadding(
+        outerPadding = outerPadding,
+        horizontal = adaptive.screenHorizontalPadding,
+        extraTop = 10.dp,
+        extraBottom = 96.dp,
+    )
 
-            if (activities.isEmpty()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = outerPadding.calculateTopPadding()),
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = lazyPadding,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.History,
-                        title = "No recent activity",
-                        subtitle = "Expenses, settlements, and group updates will show up here.",
-                    )
+                    AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                        Column(
+                            modifier = Modifier.padding(bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Activity", style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                text = "Recent expenses, edits, and comments across your groups",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SplitsySpectrumBar()
+                        }
+                    }
                 }
-            } else {
-                items(activities, key = { it.id }) { item ->
-                    ActivityRowCard(
-                        activity = item,
-                        onClick = { onOpenGroup(item.groupId) },
-                    )
+
+                if (activities.isEmpty()) {
+                    item {
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.History,
+                                title = "No recent activity",
+                                subtitle = "Expenses, settlements, and group updates will show up here.",
+                            )
+                        }
+                    }
+                } else {
+                    items(activities, key = { it.id }) { item ->
+                        AdaptiveCenteredBox(maxWidth = adaptive.maxFormWidth) {
+                            ActivityRowCard(
+                                activity = item,
+                                onClick = { onOpenGroup(item.groupId) },
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        TopStatusBarScrim()
     }
 }
 
@@ -127,6 +169,8 @@ fun ActivityRowCard(
                 Text(
                     text = "$actor $actionText $subject".trim(),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = listOfNotNull(
@@ -135,6 +179,8 @@ fun ActivityRowCard(
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

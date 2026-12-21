@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -34,13 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splity.android.core.formatIsoDateFull
 import app.splity.android.core.formatMoney
 import app.splity.android.core.formatTimestampRelative
 import app.splity.android.data.model.ExpenseDetailDto
 import app.splity.android.data.model.ParticipantDto
+import app.splity.android.data.model.ParticipantProfileDto
 import app.splity.android.ui.components.AvatarBadge
+import app.splity.android.ui.components.ExpenseSheetLoadingView
 import app.splity.android.ui.components.TnumText
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,9 +53,13 @@ import app.splity.android.ui.components.TnumText
 fun ExpenseDetailBottomSheet(
     expense: ExpenseDetailDto?,
     isLoading: Boolean,
+    isBusy: Boolean = false,
+    isSubmittingComment: Boolean = false,
     currency: String,
     currencyCode: String?,
     participants: List<ParticipantDto>,
+    participantProfiles: Map<String, ParticipantProfileDto> = emptyMap(),
+    avatarByUserId: Map<String, String> = emptyMap(),
     currentUserId: String?,
     isGroupAdmin: Boolean = false,
     myParticipantId: String? = null,
@@ -64,30 +73,31 @@ fun ExpenseDetailBottomSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         if (isLoading || expense == null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator()
-            }
+            ExpenseSheetLoadingView()
             return@ModalBottomSheet
         }
 
         val nameById = remember(participants) { participants.associate { it.id to it.name } }
+        val userIdByParticipantId = remember(participants) {
+            participants.mapNotNull { p -> p.userId?.let { p.id to it } }.toMap()
+        }
+        fun avatarForParticipant(participantId: String): String? =
+            participantProfiles[participantId]?.avatarUrl
+                ?: userIdByParticipantId[participantId]?.let { avatarByUserId[it] }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -119,27 +129,39 @@ fun ExpenseDetailBottomSheet(
             if (canModifySettlement) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = { onEdit(expense) },
+                        onClick = { if (!isBusy) onEdit(expense) },
+                        enabled = !isBusy,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Edit")
+                        Text("Edit", maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
-                        onClick = { onDelete(expense.id) },
+                        onClick = { if (!isBusy) onDelete(expense.id) },
+                        enabled = !isBusy,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        if (isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Deleting...", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                        } else {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Delete", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             } else {
@@ -184,14 +206,24 @@ fun ExpenseDetailBottomSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AvatarBadge(name = personName, size = 30.dp)
-                        Text(personName, style = MaterialTheme.typography.bodyMedium)
+                        AvatarBadge(
+                            name = personName,
+                            size = 30.dp,
+                            avatarUrl = avatarForParticipant(row.participantId),
+                        )
+                        Text(
+                            text = personName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     TnumText(
                         text = formatMoney(shareAmount, currency, currencyCode),
@@ -216,11 +248,18 @@ fun ExpenseDetailBottomSheet(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val commentAvatar = comment.participantId?.let { avatarForParticipant(it) }
+                            ?: comment.userId?.let { avatarByUserId[it] }
                         Row(
                             modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            AvatarBadge(
+                                name = comment.authorName,
+                                size = 28.dp,
+                                avatarUrl = commentAvatar,
+                            )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "${comment.authorName} · ${formatTimestampRelative(comment.createdAt)}",
@@ -231,7 +270,8 @@ fun ExpenseDetailBottomSheet(
                             }
                             if (comment.userId != null && comment.userId == currentUserId) {
                                 IconButton(
-                                    onClick = { onDeleteComment(comment.id) },
+                                    onClick = { if (!isSubmittingComment) onDeleteComment(comment.id) },
+                                    enabled = !isSubmittingComment,
                                     modifier = Modifier.size(28.dp),
                                 ) {
                                     Icon(
@@ -261,12 +301,12 @@ fun ExpenseDetailBottomSheet(
                 )
                 IconButton(
                     onClick = {
-                        if (commentText.isNotBlank()) {
+                        if (!isSubmittingComment && commentText.isNotBlank()) {
                             onAddComment(commentText)
                             commentText = ""
                         }
                     },
-                    enabled = commentText.isNotBlank(),
+                    enabled = !isSubmittingComment && commentText.isNotBlank(),
                 ) {
                     Icon(
                         Icons.AutoMirrored.Rounded.Send,
