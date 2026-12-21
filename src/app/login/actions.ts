@@ -186,3 +186,68 @@ export async function magicLinkAction(
       : 'Magic sign-in link sent! Check your email inbox.',
   }
 }
+
+const forgotPasswordSchema = z.object({
+  identifier: z
+    .string()
+    .trim()
+    .min(3, 'Please enter your email or phone number.'),
+})
+
+const GENERIC_RESET_MESSAGE =
+  'If an account matches that email or phone number, we sent a password reset link to its registered email inbox.'
+
+export async function forgotPasswordAction(
+  _prevState: LoginActionState,
+  formData: FormData,
+): Promise<LoginActionState> {
+  const rawIdentifier =
+    formData.get('identifier') ?? formData.get('email') ?? ''
+  const parsed = forgotPasswordSchema.safeParse({
+    identifier: rawIdentifier,
+  })
+
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ??
+        'Please enter a valid email or phone number.',
+    }
+  }
+
+  const resolved = await resolveEmailFromIdentifier(parsed.data.identifier)
+  if (!resolved.ok) {
+    if (resolved.kind === 'not_found') {
+      return { message: GENERIC_RESET_MESSAGE }
+    }
+    return { error: resolved.message }
+  }
+
+  const nextPath = sanitizeNextPath(formData.get('next')?.toString())
+  const resetTarget =
+    nextPath && nextPath !== '/groups'
+      ? `/reset-password?next=${encodeURIComponent(nextPath)}`
+      : '/reset-password'
+  const baseUrl = await resolveRequestBaseUrl()
+  const supabase = await createClient()
+
+  const { error } = await supabase.auth.resetPasswordForEmail(resolved.email, {
+    redirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(resetTarget)}`,
+  })
+
+  if (error) {
+    if (error.status === 429) {
+      return {
+        error:
+          'Too many reset requests right now. Please wait a minute and try again.',
+      }
+    }
+    return { error: error.message }
+  }
+
+  return {
+    message: resolved.viaPhone
+      ? 'Password reset link sent! Check the email inbox linked to your phone number.'
+      : GENERIC_RESET_MESSAGE,
+  }
+}

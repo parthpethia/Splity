@@ -5,13 +5,16 @@ import {
 } from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { type EmailOtpType } from '@supabase/supabase-js'
-import { type NextRequest, NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const tokenHash = searchParams.get('token_hash')
   const type = searchParams.get('type') as EmailOtpType | null
-  const next = sanitizeNextPath(searchParams.get('next'))
+  const fallbackNext = type === 'recovery' ? '/reset-password' : '/groups'
+  const next = sanitizeNextPath(searchParams.get('next'), fallbackNext)
+  const isRecovery = type === 'recovery' || next.startsWith('/reset-password')
+  const errorSuffix = isRecovery ? '?reason=recovery' : ''
 
   const redirectOrigin =
     process.env.NODE_ENV === 'development'
@@ -36,5 +39,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.redirect(`${redirectOrigin}/auth/error`)
+  return NextResponse.redirect(`${redirectOrigin}/auth/error${errorSuffix}`)
 }

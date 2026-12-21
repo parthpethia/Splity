@@ -12,20 +12,24 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Loader2, LogIn, Mail } from 'lucide-react'
+import { Eye, EyeOff, Loader2, LogIn, Mail } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
-import {
-  loginAction,
-  magicLinkAction,
-  type LoginActionState,
-} from './actions'
+import { loginAction, magicLinkAction, type LoginActionState } from './actions'
 
 const initialState: LoginActionState = {}
 
-export function LoginForm({ nextPath }: { nextPath: string }) {
+export function LoginForm({
+  nextPath,
+  defaultIdentifier = '',
+}: {
+  nextPath: string
+  defaultIdentifier?: string
+}) {
   const [mode, setMode] = useState<'password' | 'magic'>('password')
+  const [identifier, setIdentifier] = useState(defaultIdentifier)
+  const [showPassword, setShowPassword] = useState(false)
   const [passwordState, passwordFormAction, isPasswordPending] = useActionState(
     loginAction,
     initialState,
@@ -38,6 +42,17 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
   const state = mode === 'password' ? passwordState : magicState
   const isPending = mode === 'password' ? isPasswordPending : isMagicPending
 
+  const forgotParams = new URLSearchParams()
+  if (nextPath && nextPath !== '/groups') {
+    forgotParams.set('next', nextPath)
+  }
+  if (identifier.trim()) {
+    forgotParams.set('identifier', identifier.trim())
+  }
+  const forgotHref = forgotParams.toString()
+    ? `/forgot-password?${forgotParams.toString()}`
+    : '/forgot-password'
+
   return (
     <Card className="w-full max-w-md splity-glass splity-glow rounded-3xl overflow-hidden border-violet-500/20 animate-pop-in">
       <div className="h-1.5 w-full splitsy-spectrum-bar" />
@@ -49,9 +64,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
           height={52}
           className="h-12 w-12 object-contain"
         />
-        <CardTitle className="text-2xl font-bold">
-          Sign in to Splitsy
-        </CardTitle>
+        <CardTitle className="text-2xl font-bold">Sign in to Splitsy</CardTitle>
         <CardDescription>
           Sign in with your phone number or email across web and Android.
         </CardDescription>
@@ -99,22 +112,47 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
                 id="identifier"
                 name="identifier"
                 type="text"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="you@example.com or +91 98765 43210"
                 autoComplete="username"
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                placeholder="••••••••"
-                autoComplete="current-password"
-                minLength={6}
-                required
-              />
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="password">Password</Label>
+                <Link
+                  href={forgotHref}
+                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  minLength={6}
+                  className="pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
             <Button
               type="submit"
@@ -138,6 +176,8 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
                 id="magic-identifier"
                 name="identifier"
                 type="text"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="you@example.com or +91 98765 43210"
                 autoComplete="username"
                 required

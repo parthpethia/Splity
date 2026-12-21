@@ -5,7 +5,7 @@ import {
 } from '@/lib/supabase/redirect'
 import { createClient } from '@/lib/supabase/server'
 import { type EmailOtpType } from '@supabase/supabase-js'
-import { type NextRequest, NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 
 function renderVerifiedPage(nextPath: string) {
   const safeNext = sanitizeNextPath(nextPath)
@@ -34,6 +34,10 @@ function renderVerifiedPage(nextPath: string) {
     <script>
       (function () {
         var hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        if (hash.get('type') === 'recovery' && hash.get('access_token')) {
+          window.location.replace('/reset-password' + window.location.hash);
+          return;
+        }
         var err = hash.get('error_description') || hash.get('error');
         if (err) {
           document.getElementById('title').textContent = 'Verification issue';
@@ -55,8 +59,12 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code')
   const tokenHash = searchParams.get('token_hash')
   const type = searchParams.get('type') as EmailOtpType | null
-  const errorParam = searchParams.get('error_description') ?? searchParams.get('error')
-  const next = sanitizeNextPath(searchParams.get('next'))
+  const errorParam =
+    searchParams.get('error_description') ?? searchParams.get('error')
+  const fallbackNext = type === 'recovery' ? '/reset-password' : '/groups'
+  const next = sanitizeNextPath(searchParams.get('next'), fallbackNext)
+  const isRecovery = type === 'recovery' || next.startsWith('/reset-password')
+  const errorSuffix = isRecovery ? '?reason=recovery' : ''
 
   const redirectOrigin =
     process.env.NODE_ENV === 'development'
@@ -64,7 +72,7 @@ export async function GET(request: NextRequest) {
       : (resolveOriginFromHeaders(request.headers) ?? origin)
 
   if (errorParam) {
-    return NextResponse.redirect(`${redirectOrigin}/auth/error`)
+    return NextResponse.redirect(`${redirectOrigin}/auth/error${errorSuffix}`)
   }
 
   const supabase = await createClient()
@@ -73,13 +81,15 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
       if (data.user?.id && data.user?.email) {
-        await linkUserInvitesByEmail(data.user.id, data.user.email).catch((err) => {
-          console.error('Failed to link invites on auth callback:', err)
-        })
+        await linkUserInvitesByEmail(data.user.id, data.user.email).catch(
+          (err) => {
+            console.error('Failed to link invites on auth callback:', err)
+          },
+        )
       }
       return NextResponse.redirect(`${redirectOrigin}${next}`)
     }
-    return NextResponse.redirect(`${redirectOrigin}/auth/error`)
+    return NextResponse.redirect(`${redirectOrigin}/auth/error${errorSuffix}`)
   }
 
   if (tokenHash && type) {
@@ -89,13 +99,15 @@ export async function GET(request: NextRequest) {
     })
     if (!error) {
       if (data.user?.id && data.user?.email) {
-        await linkUserInvitesByEmail(data.user.id, data.user.email).catch((err) => {
-          console.error('Failed to link invites on auth callback otp:', err)
-        })
+        await linkUserInvitesByEmail(data.user.id, data.user.email).catch(
+          (err) => {
+            console.error('Failed to link invites on auth callback otp:', err)
+          },
+        )
       }
       return NextResponse.redirect(`${redirectOrigin}${next}`)
     }
-    return NextResponse.redirect(`${redirectOrigin}/auth/error`)
+    return NextResponse.redirect(`${redirectOrigin}/auth/error${errorSuffix}`)
   }
 
   // Supabase REST signups (e.g. from Android) verify on Supabase's server and

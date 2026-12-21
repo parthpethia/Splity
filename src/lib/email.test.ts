@@ -1,5 +1,6 @@
 import {
   buildFriendInviteUrl,
+  renderSplitsyEmailHtml,
   sendFriendInviteEmail,
   sendGroupInviteEmail,
 } from './email'
@@ -33,7 +34,31 @@ describe('email service', () => {
     )
   })
 
-  it('sends a friend invite email via Resend', async () => {
+  it('renders responsive Splitsy brand HTML and escapes dynamic values', () => {
+    const html = renderSplitsyEmailHtml({
+      baseUrl: 'https://splity.example.com/',
+      preheader: 'Preheader <script>',
+      badge: 'Group Invitation',
+      headingPrefix: 'Join',
+      headingHighlight: '<Goa & Trip>',
+      greeting: 'Hi Priya,',
+      bodyParagraphs: ['Track shared expenses with friends.'],
+      detailRows: [{ label: 'Group', value: '<Goa & Trip>' }],
+      ctaLabel: 'Join Now',
+      ctaUrl: 'https://splity.example.com/signup?email=priya%40example.com',
+      footerNote: 'Footer note',
+    })
+
+    expect(html).toContain('https://splity.example.com/splitsy-logo.png')
+    expect(html).toContain('@media only screen and (max-width: 600px)')
+    expect(html).toContain('splitsy-cta-link')
+    expect(html).toContain('&lt;Goa &amp; Trip&gt;')
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('https://splity.example.com/privacy')
+    expect(html).toContain('https://splity.example.com/terms')
+  })
+
+  it('sends a friend invite email via Resend with Splitsy brand template', async () => {
     mockSend.mockResolvedValueOnce({ data: { id: 'email_123' }, error: null })
 
     const result = await sendFriendInviteEmail({
@@ -50,7 +75,14 @@ describe('email service', () => {
         to: ['priya@example.com'],
         replyTo: 'atul@example.com',
         subject: 'Atul invited you to split expenses on Splitsy',
+        html: expect.stringContaining('Friend Invitation'),
       }),
+    )
+
+    const sentPayload = mockSend.mock.calls[0][0]
+    expect(sentPayload.html).toContain('1-on-1 Friend Expenses')
+    expect(sentPayload.html).toContain(
+      'https://splity.example.com/splitsy-logo.png',
     )
   })
 
@@ -72,7 +104,7 @@ describe('email service', () => {
     })
   })
 
-  it('sends a group invite email with group-specific signup redirect', async () => {
+  it('sends a group invite email with group-specific signup redirect and brand HTML', async () => {
     mockSend.mockResolvedValueOnce({ data: { id: 'email_456' }, error: null })
 
     const result = await sendGroupInviteEmail({
@@ -94,7 +126,12 @@ describe('email service', () => {
       expect.objectContaining({
         to: ['neha@example.com'],
         subject: 'Parth added you to "Goa Trip" on Splitsy',
+        html: expect.stringContaining('Group Invitation'),
       }),
     )
+
+    const sentPayload = mockSend.mock.calls[0][0]
+    expect(sentPayload.html).toContain('Goa Trip')
+    expect(sentPayload.html).toContain('Join &quot;Goa Trip&quot; Free')
   })
 })
