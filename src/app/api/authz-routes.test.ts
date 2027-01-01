@@ -7,6 +7,10 @@ import {
   GET as mobileInviteLinkGet,
   POST as mobileInviteLinkRotate,
 } from './mobile/groups/[groupId]/invite-link/route'
+import {
+  DELETE as mobileMembersDelete,
+  GET as mobileMembersGet,
+} from './mobile/groups/[groupId]/members/route'
 import { POST as mobileJoinGroup } from './mobile/groups/join/route'
 import {
   GET as mobileGroupGet,
@@ -58,6 +62,7 @@ jest.mock('../../lib/prisma', () => ({
     },
     userGroup: {
       findUnique: jest.fn(),
+      findMany: jest.fn(),
       upsert: jest.fn(),
       deleteMany: jest.fn(),
     },
@@ -340,5 +345,100 @@ describe('User B accessing User A groups via HTTP Route Handlers', () => {
     )
     expect(res.status).toBe(404)
     expect(prisma.expenseComment.delete).not.toHaveBeenCalled()
+  })
+
+  it('supports admin-only mobile GET/DELETE for unlinked members and blocks non-admins/creator/direct', async () => {
+    const VIEWER_ID = 'user-viewer-0000-0000-0000-000000000004'
+    const joinedAt = new Date('2026-02-01T12:00:00.000Z')
+    jest.mocked(prisma.userGroup.findMany).mockResolvedValue([
+      { userId: USER_A_ID, createdAt: joinedAt },
+      { userId: VIEWER_ID, createdAt: joinedAt },
+    ] as never)
+    jest.mocked(prisma.userGroup.deleteMany).mockResolvedValue({ count: 1 } as never)
+    jest.mocked(prisma.$queryRaw).mockResolvedValue([
+      {
+        id: VIEWER_ID,
+        full_name: 'Link Joiner',
+        avatar_url: null,
+        upi_id: 'hidden@upi',
+        phone_number: '+919999999999',
+      },
+    ] as never)
+
+    // Non-member User B denied
+    const bList = await mobileMembersGet(
+      new Request(`https://splitsy.test/api/mobile/groups/${SHARED_GROUP.id}/members`),
+      { params: Promise.resolve({ groupId: SHARED_GROUP.id }) },
+    )
+    expect(bList.status).toBe(403)
+    const bDel = await mobileMembersDelete(
+      new Request(`https://splitsy.test/api/mobile/groups/${SHARED_GROUP.id}/members`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: VIEWER_ID }),
+      }),
+      { params: Promise.resolve({ groupId: SHARED_GROUP.id }) },
+    )
+    expect(bDel.status).toBe(403)
+
+    // Non-admin member denied
+    jest.mocked(prisma.userGroup.findUnique).mockResolvedValue({ id: 'ug-b' } as never)
+    const mList = await mobileMembersGet(
+      new Request(`https://splitsy.test/api/mobile/groups/${SHARED_GROUP.id}/members`),
+      { params: Promise.resolve({ groupId: SHARED_GROUP.id }) },
+    )
+    expect(mList.status).toBe(403)
+
+    // Admin allowed to list & remove slot-less member
+    jest.mocked(getAuthenticatedUser).mockResolvedValue({
+      id: USER_A_ID,
+      email: 'alice@example.com',
+      fullName: 'Alice Owner',
+    })
+    const aList = await mobileMembersGet(
+      new Request(`https://splitsy.test/api/mobile/groups/${SHARED_GROUP.id}/members`),
+      { params: Promise.resolve({ groupId: SHARED_GROUP.id }) },
+    )
+    expect(aList.status).toBe(200)
+    const listJson = (await aList.json()) as { members: Record<string, unknown>[] }
+    expect(listJson.members).toHaveLength(1)
+    expect(listJson.members[0].userId).toBe(VIEWER_ID)
+    expect(listJson.members[0]).not.toHaveProperty('phoneNumber')
+    expect(listJson.members[0]).not.toHaveProperty('upiId')
+
+    // Creator cannot be removed
+    const creatorDel = await mobileMembersDelete(
+      new Request(`https://splitsy.test/api/mobile/groups/${SHARED_GROUP.id}/members`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: USER_A_ID }),
+      }),
+      { params: Promise.resolve({ groupId: SHARED_GROUP.id }) },
+    )
+    expect(creatorDel.status).toBe(403)
+    expect(prisma.userGroup.deleteMany).not.toHaveBeenCalled()
+
+    // Direct group denied even for creator
+    const directList = await mobileMembersGet(
+      new Request(`https://splitsy.test/api/mobile/groups/${DIRECT_GROUP.id}/members`),
+      { params: Promise.resolve({ groupId: DIRECT_GROUP.id }) },
+    )
+    expect(directList.status).toBe(403)
+
+    // Admin removes slot-less member successfully and gets invite reset prompt flag
+    const aDel = await mobileMembersDelete(
+      new Request(`https://splitsy.test/api/mobile/groups/${SHARED_GROUP.id}/members`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: VIEWER_ID }),
+      }),
+      { params: Promise.resolve({ groupId: SHARED_GROUP.id }) },
+    )
+    expect(aDel.status).toBe(200)
+    const delJson = (await aDel.json()) as { ok: boolean; suggestRotateInviteLink: boolean }
+    expect(delJson).toEqual({ ok: true, removedCount: 1, suggestRotateInviteLink: true })
+    expect(prisma.userGroup.deleteMany).toHaveBeenCalledWith({
+      where: { groupId: SHARED_GROUP.id, userId: VIEWER_ID },
+    })
   })
 })

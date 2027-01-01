@@ -5,6 +5,8 @@ import {
   getOrCreateGroupInviteToken,
   getUserDashboardGroups,
   joinGroupByInviteToken,
+  listUnlinkedGroupMembers,
+  removeUnlinkedGroupMember,
   removeUserGroup,
   rotateGroupInviteToken,
   sendGroupParticipantInvite,
@@ -184,6 +186,39 @@ export const joinGroupByInviteProcedure = protectedProcedure
   .mutation(async ({ ctx, input }) => {
     try {
       return await joinGroupByInviteToken(ctx.user.id, input.token)
+    } catch (err) {
+      toTRPCError(err)
+    }
+  })
+
+export const listUnlinkedGroupMembersProcedure = protectedProcedure
+  .input(z.object({ groupId: z.string().min(1).max(64) }))
+  .query(async ({ ctx, input }) => {
+    try {
+      const members = await listUnlinkedGroupMembers(
+        input.groupId,
+        ctx.user.id,
+      )
+      return { members }
+    } catch (err) {
+      toTRPCError(err)
+    }
+  })
+
+export const removeUnlinkedGroupMemberProcedure = protectedProcedure
+  .input(
+    z.object({
+      groupId: z.string().min(1).max(64),
+      userId: z.string().min(1).max(64),
+    }),
+  )
+  .mutation(async ({ ctx, input }) => {
+    try {
+      return await removeUnlinkedGroupMember(
+        input.groupId,
+        ctx.user.id,
+        input.userId,
+      )
     } catch (err) {
       toTRPCError(err)
     }

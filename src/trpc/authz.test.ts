@@ -1007,3 +1007,125 @@ describe('Untrusted client userId, member removal revocation, and unverified aut
     expect(prisma.participant.updateMany).not.toHaveBeenCalled()
   })
 })
+
+describe('Unlinked link-joiner members (no participant slot) — tRPC', () => {
+  const VIEWER_ID = 'user-viewer-0000-0000-0000-000000000004'
+  const joinedAt = new Date('2026-02-01T12:00:00.000Z')
+
+  beforeEach(() => {
+    jest.mocked(prisma.userGroup.findMany).mockResolvedValue([
+      { userId: USER_A.id, createdAt: joinedAt },
+      { userId: VIEWER_ID, createdAt: joinedAt },
+    ] as never)
+    jest.mocked(prisma.userGroup.deleteMany).mockResolvedValue({ count: 1 } as never)
+    jest.mocked(prisma.$queryRaw).mockResolvedValue([
+      {
+        id: VIEWER_ID,
+        full_name: 'Link Joiner',
+        avatar_url: 'https://example.com/v.webp',
+        upi_id: 'secret@upi',
+        phone_number: '+919999999999',
+      },
+    ] as never)
+  })
+
+  it('allows admin to list only slot-less members without leaking email, phone, or UPI', async () => {
+    const res = await callerAsUserA().groups.listUnlinkedMembers({
+      groupId: SHARED_GROUP.id,
+    })
+    expect(res.members).toEqual([
+      {
+        userId: VIEWER_ID,
+        fullName: 'Link Joiner',
+        avatarUrl: 'https://example.com/v.webp',
+        joinedAt: joinedAt.toISOString(),
+      },
+    ])
+    expect(res.members[0]).not.toHaveProperty('email')
+    expect(res.members[0]).not.toHaveProperty('phoneNumber')
+    expect(res.members[0]).not.toHaveProperty('upiId')
+  })
+
+  it('allows admin to remove a slot-less member', async () => {
+    const res = await callerAsUserA().groups.removeUnlinkedMember({
+      groupId: SHARED_GROUP.id,
+      userId: VIEWER_ID,
+    })
+    expect(res).toEqual({ ok: true, removedCount: 1 })
+    expect(prisma.userGroup.deleteMany).toHaveBeenCalledWith({
+      where: { groupId: SHARED_GROUP.id, userId: VIEWER_ID },
+    })
+  })
+
+  it('refuses to remove the group creator', async () => {
+    await expect(
+      callerAsUserA().groups.removeUnlinkedMember({
+        groupId: SHARED_GROUP.id,
+        userId: USER_A.id,
+      }),
+    ).rejects.toThrow(/creator/i)
+    expect(prisma.userGroup.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('refuses to remove a member who has a participant slot via removeUnlinkedMember', async () => {
+    const slottedGroup = {
+      ...SHARED_GROUP,
+      participants: [
+        SHARED_GROUP.participants[0],
+        {
+          id: 'p-shared-c',
+          name: 'Charlie',
+          userId: USER_C.id,
+          email: USER_C.email,
+          groupId: SHARED_GROUP.id,
+        },
+      ],
+    }
+    jest.mocked(prisma.group.findUnique).mockResolvedValue(slottedGroup as never)
+    await expect(
+      callerAsUserA().groups.removeUnlinkedMember({
+        groupId: SHARED_GROUP.id,
+        userId: USER_C.id,
+      }),
+    ).rejects.toThrow(/participant slot/i)
+    expect(prisma.userGroup.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('blocks non-admin members and strangers from listing or removing unlinked members', async () => {
+    // Stranger User B
+    await expect(
+      callerAsUserB().groups.listUnlinkedMembers({ groupId: SHARED_GROUP.id }),
+    ).rejects.toThrow()
+    await expect(
+      callerAsUserB().groups.removeUnlinkedMember({
+        groupId: SHARED_GROUP.id,
+        userId: VIEWER_ID,
+      }),
+    ).rejects.toThrow()
+
+    // Non-admin member User C
+    jest.mocked(prisma.userGroup.findUnique).mockResolvedValue({ id: 'ug-c' } as never)
+    await expect(
+      callerAsUserC().groups.listUnlinkedMembers({ groupId: SHARED_GROUP.id }),
+    ).rejects.toThrow()
+    await expect(
+      callerAsUserC().groups.removeUnlinkedMember({
+        groupId: SHARED_GROUP.id,
+        userId: VIEWER_ID,
+      }),
+    ).rejects.toThrow()
+    expect(prisma.userGroup.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('blocks listing or removing unlinked members on direct groups', async () => {
+    await expect(
+      callerAsUserA().groups.listUnlinkedMembers({ groupId: DIRECT_GROUP.id }),
+    ).rejects.toThrow()
+    await expect(
+      callerAsUserA().groups.removeUnlinkedMember({
+        groupId: DIRECT_GROUP.id,
+        userId: VIEWER_ID,
+      }),
+    ).rejects.toThrow()
+  })
+})

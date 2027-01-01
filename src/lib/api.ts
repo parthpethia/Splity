@@ -1578,6 +1578,86 @@ export async function removeUserGroup(userId: string, groupId: string) {
   })
 }
 
+export type UnlinkedGroupMember = {
+  userId: string
+  fullName: string | null
+  avatarUrl: string | null
+  joinedAt: string
+}
+
+export async function listUnlinkedGroupMembers(
+  groupId: string,
+  actingUserId: string,
+): Promise<UnlinkedGroupMember[]> {
+  const access = await assertGroupAccess(actingUserId, groupId, {
+    requireAdmin: true,
+    forbidDirect: true,
+  })
+  const participantUserIds = new Set(
+    access.participants
+      .map((p) => p.userId)
+      .filter((id): id is string => Boolean(id)),
+  )
+  const rows = await prisma.userGroup.findMany({
+    where: { groupId },
+    select: { userId: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  })
+  const unlinkedRows = rows.filter(
+    (row) =>
+      row.userId !== access.createdByUserId &&
+      !participantUserIds.has(row.userId),
+  )
+  if (unlinkedRows.length === 0) return []
+
+  const profiles = await getProfilesByUserIds(unlinkedRows.map((r) => r.userId))
+  return unlinkedRows.map((row) => {
+    const profile = profiles.get(row.userId)
+    return {
+      userId: row.userId,
+      fullName: profile?.fullName ?? null,
+      avatarUrl: profile?.avatarUrl ?? null,
+      joinedAt: row.createdAt.toISOString(),
+    }
+  })
+}
+
+export async function removeUnlinkedGroupMember(
+  groupId: string,
+  actingUserId: string,
+  targetUserId: string,
+): Promise<{ ok: true; removedCount: number }> {
+  const access = await assertGroupAccess(actingUserId, groupId, {
+    requireAdmin: true,
+    forbidDirect: true,
+  })
+  if (access.createdByUserId && targetUserId === access.createdByUserId) {
+    throw new GroupAccessError(
+      'FORBIDDEN',
+      'Cannot remove the group creator.',
+    )
+  }
+  const hasParticipantSlot = access.participants.some(
+    (p) => p.userId === targetUserId,
+  )
+  if (hasParticipantSlot) {
+    throw new GroupAccessError(
+      'BAD_REQUEST',
+      'This member has a participant slot. Remove them from the group members list instead.',
+    )
+  }
+  const res = await prisma.userGroup.deleteMany({
+    where: { groupId, userId: targetUserId },
+  })
+  if (res.count === 0) {
+    throw new GroupAccessError(
+      'NOT_FOUND',
+      'Member without a participant slot was not found in this group.',
+    )
+  }
+  return { ok: true, removedCount: res.count }
+}
+
 export async function claimGroupParticipant(
   userId: string,
   groupId: string,
