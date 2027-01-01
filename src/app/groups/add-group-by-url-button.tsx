@@ -28,24 +28,29 @@ export function AddGroupByUrlButton({ reload }: Props) {
   const [scanMode, setScanMode] = useState(false)
   const utils = trpc.useUtils()
   const syncGroup = trpc.groups.sync.useMutation()
+  const joinByInvite = trpc.groups.joinByInvite.useMutation()
 
   const processUrl = async (urlToProcess: string) => {
     // Parse with the URL API rather than building a RegExp from
     // window.location.origin, which is a regex-injection sink. Resolving
     // against the current origin also lets a scanned QR carry a relative
-    // /groups/<id> link, while an absolute link keeps its own origin and so
-    // still fails the same-origin check below.
+    // /groups/join/<token> link, while an absolute link keeps its own origin
+    // and so still fails the same-origin check below.
+    let inviteToken: string | undefined
     let groupId: string | undefined
     try {
       const parsed = new URL(urlToProcess, window.location.origin)
       if (parsed.origin === window.location.origin) {
-        groupId = parsed.pathname.match(/^\/groups\/([^/]+)/)?.[1]
+        inviteToken = parsed.pathname.match(/^\/groups\/join\/([^/]+)/)?.[1]
+        if (!inviteToken) {
+          groupId = parsed.pathname.match(/^\/groups\/([^/]+)/)?.[1]
+        }
       }
     } catch {
       // Unparseable input is treated as "not found" below.
     }
 
-    if (!groupId) {
+    if (!inviteToken && !groupId) {
       setError(true)
       setScanError('')
       setPending(false)
@@ -54,8 +59,21 @@ export function AddGroupByUrlButton({ reload }: Props) {
 
     setPending(true)
     try {
+      if (inviteToken) {
+        const joined = await joinByInvite.mutateAsync({ token: inviteToken })
+        saveRecentGroup({ id: joined.groupId, name: joined.groupName })
+        await utils.groups.dashboard.invalidate()
+        reload()
+        setUrl('')
+        setOpen(false)
+        setScanMode(false)
+        setError(false)
+        setScanError('')
+        return
+      }
+
       const { group } = await utils.groups.get.fetch({
-        groupId: groupId,
+        groupId: groupId!,
       })
       if (group) {
         saveRecentGroup({ id: group.id, name: group.name })
@@ -71,7 +89,7 @@ export function AddGroupByUrlButton({ reload }: Props) {
         setError(true)
         setScanError('')
       }
-    } catch (err) {
+    } catch {
       setError(true)
       setScanError('')
     } finally {

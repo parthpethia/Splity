@@ -14,22 +14,24 @@ datasource db {
 }
 
 model Group {
-  id              String        @id
-  name            String
-  information     String?       @db.Text
-  currency        String        @default("₹")
-  currencyCode    String?       @default("INR")
-  groupType       String        @default("other")
-  simplifyDebts   Boolean       @default(true)
-  isDirect        Boolean       @default(false)
-  createdByUserId String?
-  participants    Participant[]
-  expenses        Expense[]
-  activities      Activity[]
-  userGroups      UserGroup[]
-  balanceCache    GroupBalanceCache?
-  createdAt       DateTime      @default(now())
-  deleteAt        DateTime?
+  id                   String             @id
+  name                 String
+  information          String?            @db.Text
+  currency             String             @default("₹")
+  currencyCode         String?            @default("INR")
+  groupType            String             @default("other")
+  simplifyDebts        Boolean            @default(true)
+  isDirect             Boolean            @default(false)
+  createdByUserId      String?
+  inviteToken          String?            @unique
+  inviteTokenRotatedAt DateTime?
+  participants         Participant[]
+  expenses             Expense[]
+  activities           Activity[]
+  userGroups           UserGroup[]
+  balanceCache         GroupBalanceCache?
+  createdAt            DateTime           @default(now())
+  deleteAt             DateTime?
 
   @@index([createdByUserId])
   @@index([deleteAt])

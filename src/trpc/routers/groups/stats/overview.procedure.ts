@@ -3,6 +3,7 @@ import {
   getGroup,
   getGroupExpenses,
 } from '@/lib/api'
+import { assertGroupAccess, toTRPCError } from '@/lib/authz'
 import { getMonthlyCategorySpending } from '@/lib/monthly-spending'
 import {
   filterExpensesByDateRange,
@@ -35,7 +36,12 @@ export const getStatsOverviewProcedure = protectedProcedure
       to: z.string().optional(),
     }),
   )
-  .query(async ({ input: { groupId, participantId, from, to } }) => {
+  .query(async ({ ctx, input: { groupId, participantId, from, to } }) => {
+    try {
+      await assertGroupAccess(ctx.user.id, groupId)
+    } catch (err) {
+      toTRPCError(err)
+    }
     // getGroupExpenses and getActiveRecurringExpenses both materialize due
     // recurring frames; run them sequentially so the two passes don't race
     // each other (the second is a no-op once the first has materialized).

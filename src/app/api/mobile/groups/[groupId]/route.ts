@@ -17,7 +17,11 @@ import {
 import { getSuggestedReimbursements } from '@/lib/balances'
 import { getGroupAdminUserId, isGroupAdmin } from '@/lib/group-admin'
 import { deleteGroupImmediately } from '@/lib/group-deletion'
-import { mobileErrorResponse, requireMobileUser } from '@/lib/mobile-api'
+import {
+  mobileErrorResponse,
+  requireMobileGroupAccess,
+  requireMobileUser,
+} from '@/lib/mobile-api'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { groupFormSchema } from '@/lib/schemas'
 import {
@@ -49,6 +53,9 @@ export async function GET(
 
   try {
     const { groupId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const url = new URL(request.url)
     const rawLimit = Number(url.searchParams.get('limit'))
     const rawOffset = Number(url.searchParams.get('offset'))
@@ -63,15 +70,6 @@ export async function GET(
     const group = await getGroup(groupId)
     if (!group) {
       return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
-    }
-    if (
-      group.isDirect &&
-      !group.participants.some((p) => p.userId === auth.user.id)
-    ) {
-      return NextResponse.json(
-        { error: 'Not authorized to access this private group.' },
-        { status: 403 },
-      )
     }
 
     const [
@@ -88,9 +86,6 @@ export async function GET(
       getActivities(groupId, { offset: 0, length: 40 }),
       getCategories(),
       getProfilesByUserIds(group.participants.map((p) => p.userId)),
-      !group.isDirect
-        ? ensureUserGroup(auth.user.id, groupId).catch(() => null)
-        : Promise.resolve(null),
     ])
     const participantProfiles = buildParticipantProfileMap(
       group.participants,
@@ -168,25 +163,19 @@ export async function PATCH(
 
   try {
     const { groupId } = await context.params
+    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
+    if (denied) return denied
+
     const existingGroup = await getGroup(groupId)
     if (!existingGroup) {
       return NextResponse.json({ error: 'Group not found.' }, { status: 404 })
-    }
-    if (
-      existingGroup.isDirect &&
-      !existingGroup.participants.some((p) => p.userId === auth.user.id)
-    ) {
-      return NextResponse.json(
-        { error: 'Not authorized to modify this private group.' },
-        { status: 403 },
-      )
     }
     const body = await request.json()
     const parsed = patchSchema.parse(body)
 
     if (
-      parsed.isStarred !== undefined ||
-      parsed.isArchived !== undefined
+      (parsed.isStarred !== undefined || parsed.isArchived !== undefined) &&
+      !existingGroup.isDirect
     ) {
       await ensureUserGroup(auth.user.id, groupId, {
         isStarred: parsed.isStarred,

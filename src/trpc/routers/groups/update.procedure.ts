@@ -1,8 +1,12 @@
 import { updateGroup } from '@/lib/api'
+import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+  toTRPCError,
+} from '@/lib/authz'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { groupFormSchema } from '@/lib/schemas'
 import { protectedProcedure } from '@/trpc/init'
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 export const updateGroupProcedure = protectedProcedure
@@ -15,18 +19,18 @@ export const updateGroupProcedure = protectedProcedure
   )
   .mutation(async ({ ctx, input: { groupId, groupFormValues, participantId } }) => {
     try {
+      const access = await assertGroupAccess(ctx.user.id, groupId, {
+        requireAdmin: true,
+      })
+      const actorId = resolveVerifiedActorParticipantId(access, participantId)
       const baseUrl = await resolveRequestBaseUrl()
-      await updateGroup(groupId, groupFormValues, participantId, {
+      await updateGroup(groupId, groupFormValues, actorId, {
         userId: ctx.user.id,
         email: ctx.user.email,
         fullName: ctx.user.fullName,
         baseUrl,
       })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not update group.'
-      if (msg.toLowerCase().includes('only the group admin')) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
-      }
-      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+      toTRPCError(err)
     }
   })

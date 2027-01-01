@@ -1,3 +1,4 @@
+import { assertGroupAccess, GroupAccessError } from '@/lib/authz'
 import { getBalances } from '@/lib/balances'
 import { getCurrency } from '@/lib/currency'
 import { prisma } from '@/lib/prisma'
@@ -51,6 +52,17 @@ export async function GET(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const { groupId } = await params
+  try {
+    await assertGroupAccess(user.id, groupId)
+  } catch (err) {
+    if (err instanceof GroupAccessError) {
+      return NextResponse.json(
+        { error: err.message },
+        { status: err.code === 'NOT_FOUND' ? 404 : 403 },
+      )
+    }
+    throw err
+  }
   const group = await prisma.group.findUnique({
     where: { id: groupId },
     select: {

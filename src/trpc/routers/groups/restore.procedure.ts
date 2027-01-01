@@ -1,6 +1,10 @@
 import { restoreGroup } from '@/lib/api'
+import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+  toTRPCError,
+} from '@/lib/authz'
 import { protectedProcedure } from '@/trpc/init'
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 export const restoreGroupProcedure = protectedProcedure
@@ -12,12 +16,13 @@ export const restoreGroupProcedure = protectedProcedure
   )
   .mutation(async ({ ctx, input: { groupId, participantId } }) => {
     try {
-      await restoreGroup(groupId, participantId, ctx.user.id)
+      const access = await assertGroupAccess(ctx.user.id, groupId, {
+        requireAdmin: true,
+        forbidDirect: true,
+      })
+      const actorId = resolveVerifiedActorParticipantId(access, participantId)
+      await restoreGroup(groupId, actorId, ctx.user.id)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not restore group.'
-      if (msg.toLowerCase().includes('only the group admin')) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
-      }
-      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+      toTRPCError(err)
     }
   })

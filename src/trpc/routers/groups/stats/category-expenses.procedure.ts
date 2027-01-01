@@ -1,4 +1,5 @@
 import { getGroupExpenses } from '@/lib/api'
+import { assertGroupAccess, toTRPCError } from '@/lib/authz'
 import { filterExpensesByDateRange, getExpensesByCategory } from '@/lib/totals'
 import { protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -18,7 +19,12 @@ export const getStatsCategoryExpensesProcedure = protectedProcedure
       to: z.string().optional(),
     }),
   )
-  .query(async ({ input: { groupId, categoryId, from, to } }) => {
+  .query(async ({ ctx, input: { groupId, categoryId, from, to } }) => {
+    try {
+      await assertGroupAccess(ctx.user.id, groupId)
+    } catch (err) {
+      toTRPCError(err)
+    }
     const allExpenses = await getGroupExpenses(groupId)
     const expenses = filterExpensesByDateRange(allExpenses, from, to)
 

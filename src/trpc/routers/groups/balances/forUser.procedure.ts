@@ -2,6 +2,7 @@ import {
   getGroupBalanceSnapshotsBatched,
   getGroupsWithParticipants,
 } from '@/lib/api'
+import { filterAccessibleGroupIds } from '@/lib/authz'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -25,17 +26,24 @@ export const forUserBalancesProcedure = protectedProcedure
         .max(MAX_GROUPS_PER_QUERY),
     }),
   )
-  .query(async ({ input: { groups } }) => {
+  .query(async ({ ctx, input: { groups } }) => {
     if (groups.length === 0) return { balances: [] }
 
-    const groupIds = Array.from(new Set(groups.map((g) => g.groupId)))
+    const allowedIds = await filterAccessibleGroupIds(
+      ctx.user.id,
+      groups.map((g) => g.groupId),
+    )
+    const authorizedGroups = groups.filter((g) => allowedIds.has(g.groupId))
+    if (authorizedGroups.length === 0) return { balances: [] }
+
+    const groupIds = Array.from(new Set(authorizedGroups.map((g) => g.groupId)))
     const [groupRows, snapshots] = await Promise.all([
       getGroupsWithParticipants(groupIds),
       getGroupBalanceSnapshotsBatched(groupIds),
     ])
     const groupMap = new Map(groupRows.map((g) => [g.id, g]))
 
-    const balances = groups
+    const balances = authorizedGroups
       .map(({ groupId, participantId }) => {
         const group = groupMap.get(groupId)
         if (!group) return null

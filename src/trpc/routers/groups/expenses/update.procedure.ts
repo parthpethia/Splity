@@ -1,4 +1,9 @@
 import { updateExpense } from '@/lib/api'
+import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+  toTRPCError,
+} from '@/lib/authz'
 import { expenseFormSchema } from '@/lib/schemas'
 import { protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
@@ -17,13 +22,19 @@ export const updateGroupExpenseProcedure = protectedProcedure
       ctx,
       input: { expenseId, groupId, expenseFormValues, participantId },
     }) => {
-      const expense = await updateExpense(
-        groupId,
-        expenseId,
-        expenseFormValues,
-        participantId,
-        ctx.user.id,
-      )
-      return { expenseId: expense.id }
+      try {
+        const access = await assertGroupAccess(ctx.user.id, groupId)
+        const actorId = resolveVerifiedActorParticipantId(access, participantId)
+        const expense = await updateExpense(
+          groupId,
+          expenseId,
+          expenseFormValues,
+          actorId,
+          ctx.user.id,
+        )
+        return { expenseId: expense.id }
+      } catch (err) {
+        toTRPCError(err)
+      }
     },
   )

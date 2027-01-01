@@ -4,6 +4,10 @@ import {
   getGroupExpenses,
 } from '@/lib/api'
 import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+} from '@/lib/authz'
+import {
   mobileErrorResponse,
   requireMobileGroupAccess,
   requireMobileUser,
@@ -70,15 +74,18 @@ export async function POST(
 
   try {
     const { groupId } = await context.params
-    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
-    if (denied) return denied
+    const access = await assertGroupAccess(auth.user.id, groupId)
 
     const body = await request.json()
     const parsed = createExpenseBodySchema.parse(body)
+    const actorId = resolveVerifiedActorParticipantId(
+      access,
+      parsed.participantId,
+    )
     const expense = await createExpense(
       parsed.expenseFormValues,
       groupId,
-      parsed.participantId,
+      actorId,
       parsed.expenseId,
       auth.user.id,
     )

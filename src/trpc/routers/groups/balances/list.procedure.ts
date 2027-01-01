@@ -4,6 +4,7 @@ import {
   getGroupBalanceSnapshotsBatched,
   getProfilesByUserIds,
 } from '@/lib/api'
+import { assertGroupAccess, toTRPCError } from '@/lib/authz'
 import {
   getPublicBalances,
   getSuggestedReimbursements,
@@ -13,7 +14,12 @@ import { z } from 'zod'
 
 export const listGroupBalancesProcedure = protectedProcedure
   .input(z.object({ groupId: z.string().min(1) }))
-  .query(async ({ input: { groupId } }) => {
+  .query(async ({ ctx, input: { groupId } }) => {
+    try {
+      await assertGroupAccess(ctx.user.id, groupId)
+    } catch (err) {
+      toTRPCError(err)
+    }
     const [group, snapshots] = await Promise.all([
       getGroup(groupId),
       getGroupBalanceSnapshotsBatched([groupId]),

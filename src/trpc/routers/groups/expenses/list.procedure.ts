@@ -1,4 +1,5 @@
 import { getGroupExpenses } from '@/lib/api'
+import { assertGroupAccess, toTRPCError } from '@/lib/authz'
 import { protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -19,6 +20,7 @@ export const listGroupExpensesProcedure = protectedProcedure
   )
   .query(
     async ({
+      ctx,
       input: {
         groupId,
         cursor = 0,
@@ -30,6 +32,11 @@ export const listGroupExpensesProcedure = protectedProcedure
         sort,
       },
     }) => {
+      try {
+        await assertGroupAccess(ctx.user.id, groupId)
+      } catch (err) {
+        toTRPCError(err)
+      }
       const expenses = await getGroupExpenses(groupId, {
         offset: cursor,
         length: limit + 1,

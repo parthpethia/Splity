@@ -1,5 +1,9 @@
 import { createExpenseComment, deleteExpenseComment } from '@/lib/api'
 import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+} from '@/lib/authz'
+import {
   mobileErrorResponse,
   requireMobileGroupAccess,
   requireMobileUser,
@@ -22,16 +26,19 @@ export async function POST(
 
   try {
     const { groupId, expenseId } = await context.params
-    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
-    if (denied) return denied
+    const access = await assertGroupAccess(auth.user.id, groupId)
 
     const body = await request.json()
     const parsed = commentBodySchema.parse(body)
+    const actorId = resolveVerifiedActorParticipantId(
+      access,
+      parsed.participantId,
+    )
     const authorName =
       auth.user.fullName || auth.user.email?.split('@')[0] || 'Splitsy User'
     const comment = await createExpenseComment(groupId, expenseId, {
       userId: auth.user.id,
-      participantId: parsed.participantId,
+      participantId: actorId,
       authorName,
       content: parsed.content,
     })
@@ -61,7 +68,10 @@ export async function DELETE(
         { status: 400 },
       )
     }
-    await deleteExpenseComment(commentId, auth.user.id)
+    await deleteExpenseComment(commentId, auth.user.id, {
+      groupId,
+      expenseId: (await context.params).expenseId,
+    })
     return NextResponse.json({ ok: true })
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Expense Comment DELETE')

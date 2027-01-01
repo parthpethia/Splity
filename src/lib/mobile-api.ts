@@ -1,4 +1,5 @@
 import { hasGroupAccess } from '@/lib/api'
+import { GroupAccessError } from '@/lib/authz'
 import { getAuthenticatedUser, type AuthenticatedUser } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { ZodError } from 'zod'
@@ -38,6 +39,11 @@ export async function requireMobileGroupAccess(
 
 export function mobileErrorResponse(err: unknown, context = 'Mobile API') {
   console.error(`[${context}]`, err)
+  if (err instanceof GroupAccessError) {
+    const status =
+      err.code === 'NOT_FOUND' ? 404 : err.code === 'FORBIDDEN' ? 403 : 400
+    return NextResponse.json({ error: err.message }, { status })
+  }
   if (err instanceof ZodError) {
     const first = err.issues[0]
     return NextResponse.json(

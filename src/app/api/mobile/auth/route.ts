@@ -235,7 +235,8 @@ export async function POST(request: Request) {
           console.error('[Mobile Auth] Profile sync error on signup:', err)
         })
 
-        if (data.user.email) {
+        // Only auto-link once email is actually confirmed.
+        if (data.user.email && data.user.email_confirmed_at) {
           await linkUserInvitesByEmail(data.user.id, data.user.email).catch(
             (err) => {
               console.error('[Mobile Auth] Invite link error on signup:', err)

@@ -1,4 +1,9 @@
 import { deleteExpense } from '@/lib/api'
+import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+  toTRPCError,
+} from '@/lib/authz'
 import { protectedProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -11,6 +16,12 @@ export const deleteGroupExpenseProcedure = protectedProcedure
     }),
   )
   .mutation(async ({ ctx, input: { expenseId, groupId, participantId } }) => {
-    await deleteExpense(groupId, expenseId, participantId, ctx.user.id)
-    return {}
+    try {
+      const access = await assertGroupAccess(ctx.user.id, groupId)
+      const actorId = resolveVerifiedActorParticipantId(access, participantId)
+      await deleteExpense(groupId, expenseId, actorId, ctx.user.id)
+      return {}
+    } catch (err) {
+      toTRPCError(err)
+    }
   })

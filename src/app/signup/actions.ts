@@ -104,7 +104,7 @@ export async function signupAction(
     }
   }
 
-  if (data.session) {
+  if (data.session && data.user?.email_confirmed_at) {
     if (data.user?.id && data.user?.email) {
       try {
         await linkUserInvitesByEmail(data.user.id, data.user.email)
@@ -112,6 +112,8 @@ export async function signupAction(
         console.error('Failed to link invites on signup:', err)
       }
     }
+  }
+  if (data.session) {
     revalidatePath('/', 'layout')
     redirect(nextPath)
   }

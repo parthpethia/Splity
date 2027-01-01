@@ -2,15 +2,22 @@ import {
   claimGroupParticipant,
   ensureUserGroup,
   getAllUserActivities,
+  getOrCreateGroupInviteToken,
   getUserDashboardGroups,
+  joinGroupByInviteToken,
   removeUserGroup,
+  rotateGroupInviteToken,
   sendGroupParticipantInvite,
   updateGroupSimplifyDebts,
 } from '@/lib/api'
+import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+  toTRPCError,
+} from '@/lib/authz'
 import { MAX_GROUPS_PER_QUERY } from '@/lib/group-query-limits'
 import { resolveRequestBaseUrl } from '@/lib/request-base-url'
 import { protectedProcedure } from '@/trpc/init'
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 export const dashboardGroupsProcedure = protectedProcedure
@@ -24,11 +31,10 @@ export const dashboardGroupsProcedure = protectedProcedure
       })
       .optional(),
   )
-  .query(async ({ ctx, input }) => {
-    const groups = await getUserDashboardGroups(
-      ctx.user.id,
-      input?.extraGroupIds ?? [],
-    )
+  .query(async ({ ctx }) => {
+    // Caller-supplied extraGroupIds are intentionally ignored to prevent
+    // leaking or auto-joining arbitrary groups.
+    const groups = await getUserDashboardGroups(ctx.user.id)
     return { groups }
   })
 
@@ -46,11 +52,18 @@ export const syncUserGroupProcedure = protectedProcedure
       await removeUserGroup(ctx.user.id, input.groupId)
       return { ok: true }
     }
-    await ensureUserGroup(ctx.user.id, input.groupId, {
-      isStarred: input.isStarred,
-      isArchived: input.isArchived,
-    })
-    return { ok: true }
+    try {
+      await assertGroupAccess(ctx.user.id, input.groupId, {
+        forbidDirect: true,
+      })
+      await ensureUserGroup(ctx.user.id, input.groupId, {
+        isStarred: input.isStarred,
+        isArchived: input.isArchived,
+      })
+      return { ok: true }
+    } catch (err) {
+      toTRPCError(err)
+    }
   })
 
 export const claimParticipantProcedure = protectedProcedure
@@ -61,13 +74,17 @@ export const claimParticipantProcedure = protectedProcedure
     }),
   )
   .mutation(async ({ ctx, input }) => {
-    await claimGroupParticipant(
-      ctx.user.id,
-      input.groupId,
-      input.participantId,
-      ctx.user.email,
-    )
-    return { ok: true }
+    try {
+      await claimGroupParticipant(
+        ctx.user.id,
+        input.groupId,
+        input.participantId,
+        ctx.user.email,
+      )
+      return { ok: true }
+    } catch (err) {
+      toTRPCError(err)
+    }
   })
 
 export const toggleSimplifyDebtsProcedure = protectedProcedure
@@ -80,20 +97,22 @@ export const toggleSimplifyDebtsProcedure = protectedProcedure
   )
   .mutation(async ({ ctx, input }) => {
     try {
+      const access = await assertGroupAccess(ctx.user.id, input.groupId, {
+        requireAdmin: true,
+      })
+      const actorId = resolveVerifiedActorParticipantId(
+        access,
+        input.participantId,
+      )
       await updateGroupSimplifyDebts(
         input.groupId,
         input.simplifyDebts,
-        input.participantId,
+        actorId,
         ctx.user.id,
       )
       return { ok: true }
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Could not update setting.'
-      if (msg.toLowerCase().includes('only the group admin')) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
-      }
-      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+      toTRPCError(err)
     }
   })
 
@@ -108,6 +127,9 @@ export const inviteGroupParticipantProcedure = protectedProcedure
     const inviterName =
       ctx.user.fullName || ctx.user.email?.split('@')[0] || 'Someone'
     try {
+      await assertGroupAccess(ctx.user.id, input.groupId, {
+        requireAdmin: true,
+      })
       const baseUrl = await resolveRequestBaseUrl()
       const inviteResult = await sendGroupParticipantInvite(
         input.groupId,
@@ -119,11 +141,51 @@ export const inviteGroupParticipantProcedure = protectedProcedure
       )
       return { inviteResult }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not send invite.'
-      if (msg.toLowerCase().includes('only the group admin')) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: msg })
+      toTRPCError(err)
+    }
+  })
+
+export const getGroupInviteLinkProcedure = protectedProcedure
+  .input(z.object({ groupId: z.string().min(1).max(64) }))
+  .query(async ({ ctx, input }) => {
+    try {
+      const inviteToken = await getOrCreateGroupInviteToken(
+        input.groupId,
+        ctx.user.id,
+      )
+      return {
+        inviteToken,
+        invitePath: `/groups/join/${inviteToken}`,
       }
-      throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+    } catch (err) {
+      toTRPCError(err)
+    }
+  })
+
+export const rotateGroupInviteLinkProcedure = protectedProcedure
+  .input(z.object({ groupId: z.string().min(1).max(64) }))
+  .mutation(async ({ ctx, input }) => {
+    try {
+      const inviteToken = await rotateGroupInviteToken(
+        input.groupId,
+        ctx.user.id,
+      )
+      return {
+        inviteToken,
+        invitePath: `/groups/join/${inviteToken}`,
+      }
+    } catch (err) {
+      toTRPCError(err)
+    }
+  })
+
+export const joinGroupByInviteProcedure = protectedProcedure
+  .input(z.object({ token: z.string().min(16).max(128) }))
+  .mutation(async ({ ctx, input }) => {
+    try {
+      return await joinGroupByInviteToken(ctx.user.id, input.token)
+    } catch (err) {
+      toTRPCError(err)
     }
   })
 

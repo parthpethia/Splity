@@ -6,6 +6,13 @@ import {
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
 import {
+  assertGroupAccess,
+  checkGroupAccess,
+  generateOpaqueInviteToken,
+  GroupAccessError,
+  stripGroupSecrets,
+} from '@/lib/authz'
+import {
   Balances,
   getBalances,
   getPairwiseReimbursements,
@@ -153,7 +160,6 @@ export async function getGroupBalanceSnapshotsBatched(
 async function resolveParticipantIdentity(params: {
   name: string
   email?: string | null
-  userId?: string | null
   isOwner: boolean
   owner?: { userId: string; email?: string | null }
   ownerFriendsByName: Map<
@@ -177,13 +183,16 @@ async function resolveParticipantIdentity(params: {
     cleanEmail = ownerEmail
   }
 
-  let resolvedUserId =
-    params.userId ||
-    (params.isOwner ? params.owner?.userId ?? null : null) ||
-    (params.existing &&
-    (!cleanEmail || params.existing.email?.toLowerCase() === cleanEmail)
+  // Never trust client-supplied userId for other members. Only assign:
+  // - the authenticated owner's own userId for their own row
+  // - an existing DB-verified link if the email didn't change
+  // - a server-resolved link from the owner's Friend row or a VERIFIED email profile
+  let resolvedUserId: string | null = params.isOwner
+    ? params.owner?.userId ?? null
+    : params.existing &&
+        (!cleanEmail || params.existing.email?.toLowerCase() === cleanEmail)
       ? params.existing.userId
-      : null)
+      : null
 
   if (!params.isOwner && !cleanEmail && !resolvedUserId) {
     const matchedFriend = params.ownerFriendsByName.get(
@@ -253,7 +262,6 @@ export async function createGroup(
       const { cleanEmail, resolvedUserId } = await resolveParticipantIdentity({
         name: p.name,
         email: p.email,
-        userId: p.userId,
         isOwner,
         owner,
         ownerFriendsByName,
@@ -329,7 +337,7 @@ export async function createGroup(
     )
   }
 
-  return createdGroup
+  return stripGroupSecrets(createdGroup)
 }
 
 async function assertSettlementPermission(
@@ -504,7 +512,6 @@ export async function scheduleGroupDeletion(
   if (!existing) throw new Error('Invalid group ID')
   if (
     actingUserId !== undefined &&
-    !existing.isDirect &&
     !isGroupAdmin(existing, actingUserId)
   ) {
     throw new Error('Only the group admin can delete this group.')
@@ -538,7 +545,6 @@ export async function restoreGroup(
   if (!existing) throw new Error('Invalid group ID')
   if (
     actingUserId !== undefined &&
-    !existing.isDirect &&
     !isGroupAdmin(existing, actingUserId)
   ) {
     throw new Error('Only the group admin can restore this group.')
@@ -587,17 +593,18 @@ export async function getGroups(groupIds: string[]) {
       include: { _count: { select: { participants: true } } },
     })
   ).map((group) => ({
-    ...group,
+    ...stripGroupSecrets(group),
     createdAt: group.createdAt.toISOString(),
   }))
 }
 
 export async function getGroupsWithParticipants(groupIds: string[]) {
   if (groupIds.length === 0) return []
-  return prisma.group.findMany({
+  const groups = await prisma.group.findMany({
     where: { id: { in: groupIds } },
     include: { participants: true },
   })
+  return groups.map((group) => stripGroupSecrets(group))
 }
 
 export async function getGroupStatsExpenses(groupId: string) {
@@ -836,7 +843,6 @@ export async function updateGroup(
 
   if (
     actingUser !== undefined &&
-    !existingGroup.isDirect &&
     !isGroupAdmin(existingGroup, actingUser.userId)
   ) {
     throw new Error(
@@ -866,14 +872,13 @@ export async function updateGroup(
         : undefined
       const isOwner = Boolean(
         actingUser &&
-          (participant.userId === actingUser.userId ||
-            existing?.userId === actingUser.userId),
+          (existing?.userId === actingUser.userId ||
+            participant.userId === actingUser.userId),
       )
 
       const { cleanEmail, resolvedUserId } = await resolveParticipantIdentity({
         name: participant.name,
         email: participant.email,
-        userId: participant.userId,
         isOwner,
         owner: actingUser,
         ownerFriendsByName,
@@ -937,14 +942,34 @@ export async function updateGroup(
     include: { participants: true },
   })
 
-  // Ensure all linked user accounts see the group on their dashboard
-  const linkedUserIds = Array.from(
+  // Revoke group access immediately for any linked user whose participant row was removed.
+  const remainingUserIds = new Set(
+    updated.participants
+      .map((p) => p.userId)
+      .filter((id): id is string => Boolean(id)),
+  )
+  const removedUserIds = Array.from(
     new Set(
-      updated.participants
+      removedParticipants
         .map((p) => p.userId)
-        .filter((id): id is string => Boolean(id)),
+        .filter((uid): uid is string => Boolean(uid))
+        .filter(
+          (uid) =>
+            uid !== updated.createdByUserId && !remainingUserIds.has(uid),
+        ),
     ),
   )
+  if (removedUserIds.length > 0) {
+    await prisma.userGroup.deleteMany({
+      where: {
+        groupId,
+        userId: { in: removedUserIds },
+      },
+    })
+  }
+
+  // Ensure all linked user accounts see the group on their dashboard
+  const linkedUserIds = Array.from(remainingUserIds)
   await Promise.allSettled(
     linkedUserIds.map((uid) => ensureUserGroup(uid, groupId)),
   )
@@ -970,14 +995,15 @@ export async function updateGroup(
   }
 
   await invalidateGroupBalanceCache(groupId)
-  return updated
+  return stripGroupSecrets(updated)
 }
 
 export async function getGroup(groupId: string) {
-  return prisma.group.findUnique({
+  const group = await prisma.group.findUnique({
     where: { id: groupId },
     include: { participants: true },
   })
+  return group ? stripGroupSecrets(group) : null
 }
 
 export async function getCategories() {
@@ -1441,30 +1467,78 @@ export async function hasGroupAccess(
   userId: string,
   groupId: string,
 ): Promise<{ exists: boolean; allowed: boolean }> {
-  const group = await prisma.group.findUnique({
+  const res = await checkGroupAccess(userId, groupId)
+  return { exists: res.exists, allowed: res.allowed }
+}
+
+export async function getOrCreateGroupInviteToken(
+  groupId: string,
+  actingUserId: string,
+): Promise<string> {
+  await assertGroupAccess(actingUserId, groupId, {
+    requireAdmin: true,
+    forbidDirect: true,
+  })
+  const existing = await prisma.group.findUnique({
     where: { id: groupId },
-    select: {
-      id: true,
-      isDirect: true,
-      createdByUserId: true,
-      participants: { select: { userId: true } },
-    },
+    select: { inviteToken: true },
+  })
+  if (existing?.inviteToken) {
+    return existing.inviteToken
+  }
+  const token = generateOpaqueInviteToken()
+  const updated = await prisma.group.update({
+    where: { id: groupId },
+    data: { inviteToken: token, inviteTokenRotatedAt: new Date() },
+    select: { inviteToken: true },
+  })
+  return updated.inviteToken ?? token
+}
+
+export async function rotateGroupInviteToken(
+  groupId: string,
+  actingUserId: string,
+): Promise<string> {
+  await assertGroupAccess(actingUserId, groupId, {
+    requireAdmin: true,
+    forbidDirect: true,
+  })
+  const token = generateOpaqueInviteToken()
+  const updated = await prisma.group.update({
+    where: { id: groupId },
+    data: { inviteToken: token, inviteTokenRotatedAt: new Date() },
+    select: { inviteToken: true },
+  })
+  return updated.inviteToken ?? token
+}
+
+export async function joinGroupByInviteToken(
+  userId: string,
+  token: string,
+): Promise<{ groupId: string; groupName: string }> {
+  const cleanToken = token.trim()
+  if (!cleanToken) {
+    throw new GroupAccessError('NOT_FOUND', 'Invite link is invalid or revoked.')
+  }
+  const group = await prisma.group.findFirst({
+    where: { inviteToken: cleanToken, isDirect: false, deleteAt: null },
+    select: { id: true, name: true },
   })
   if (!group) {
-    return { exists: false, allowed: false }
+    throw new GroupAccessError('NOT_FOUND', 'Invite link is invalid or revoked.')
   }
-  const isParticipant = group.participants.some((p) => p.userId === userId)
-  if (group.isDirect) {
-    return { exists: true, allowed: isParticipant }
-  }
-  if (group.createdByUserId === userId || isParticipant) {
-    return { exists: true, allowed: true }
-  }
-  const membership = await prisma.userGroup.findUnique({
-    where: { userId_groupId: { userId, groupId } },
-    select: { id: true },
+  await prisma.userGroup.upsert({
+    where: { userId_groupId: { userId, groupId: group.id } },
+    create: {
+      id: randomId(),
+      userId,
+      groupId: group.id,
+      isStarred: false,
+      isArchived: false,
+    },
+    update: {},
   })
-  return { exists: true, allowed: Boolean(membership) }
+  return { groupId: group.id, groupName: group.name }
 }
 
 export async function ensureUserGroup(
@@ -1510,6 +1584,9 @@ export async function claimGroupParticipant(
   participantId: string | null,
   email?: string | null,
 ) {
+  const access = await assertGroupAccess(userId, groupId)
+  const cleanEmail = email?.trim().toLowerCase() || null
+
   await prisma.$transaction(async (tx) => {
     if (participantId) {
       const target = await tx.participant.findFirst({
@@ -1517,11 +1594,22 @@ export async function claimGroupParticipant(
         select: { id: true, userId: true, email: true },
       })
       if (!target) {
-        throw new Error('Member not found in this group.')
+        throw new GroupAccessError('NOT_FOUND', 'Member not found in this group.')
       }
       if (target.userId && target.userId !== userId) {
-        throw new Error(
+        throw new GroupAccessError(
+          'FORBIDDEN',
           'This member is already linked to another Splitsy account.',
+        )
+      }
+      if (
+        !target.userId &&
+        target.email &&
+        (!cleanEmail || target.email.trim().toLowerCase() !== cleanEmail)
+      ) {
+        throw new GroupAccessError(
+          'FORBIDDEN',
+          'This member slot is reserved for a different email address.',
         )
       }
     }
@@ -1540,13 +1628,15 @@ export async function claimGroupParticipant(
         },
         data: {
           userId,
-          ...(email ? { email: email.trim().toLowerCase() } : {}),
+          ...(cleanEmail ? { email: cleanEmail } : {}),
         },
       })
     }
   })
 
-  await ensureUserGroup(userId, groupId)
+  if (!access.isDirect) {
+    await ensureUserGroup(userId, groupId)
+  }
 }
 
 export async function updateGroupSimplifyDebts(
@@ -1558,7 +1648,7 @@ export async function updateGroupSimplifyDebts(
   if (actingUserId !== undefined) {
     const existing = await getGroup(groupId)
     if (!existing) throw new Error('Invalid group ID')
-    if (!existing.isDirect && !isGroupAdmin(existing, actingUserId)) {
+    if (!isGroupAdmin(existing, actingUserId)) {
       throw new Error('Only the group admin can change debt simplification.')
     }
   }
@@ -1568,7 +1658,7 @@ export async function updateGroupSimplifyDebts(
     data: { simplifyDebts },
   })
   await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
-  return group
+  return stripGroupSecrets(group)
 }
 
 export async function sendGroupParticipantInvite(
@@ -1583,7 +1673,7 @@ export async function sendGroupParticipantInvite(
   if (!group) {
     return { sent: false, reason: 'Group not found.' }
   }
-  if (!group.isDirect && !isGroupAdmin(group, actingUserId)) {
+  if (!isGroupAdmin(group, actingUserId)) {
     throw new Error('Only the group admin can send member invites.')
   }
 
@@ -1681,13 +1771,15 @@ async function getExpensesForGroupsBatched(groupIds: string[]) {
 
 export async function getUserDashboardGroups(
   userId: string,
-  extraGroupIds: string[] = [],
+  _extraGroupIds: string[] = [],
 ) {
   const userGroupRows = await prisma.userGroup.findMany({
     where: { userId },
   })
   const userGroupMap = new Map(userGroupRows.map((ug) => [ug.groupId, ug]))
 
+  // Never include caller-supplied extraGroupIds — only groups the user is
+  // actually a member or creator of.
   const groups = await prisma.group.findMany({
     where: {
       isDirect: false,
@@ -1695,7 +1787,6 @@ export async function getUserDashboardGroups(
         { userGroups: { some: { userId } } },
         { participants: { some: { userId } } },
         { createdByUserId: userId },
-        ...(extraGroupIds.length > 0 ? [{ id: { in: extraGroupIds } }] : []),
       ],
     },
     include: {
@@ -1705,7 +1796,7 @@ export async function getUserDashboardGroups(
     orderBy: { createdAt: 'desc' },
   })
 
-  // Auto-sync any groups discovered via participant/creator/localStorage into UserGroup
+  // Auto-sync any groups discovered via verified participant/creator rows into UserGroup
   const missingIds = groups
     .map((g) => g.id)
     .filter((id) => !userGroupMap.has(id))
@@ -1755,6 +1846,16 @@ export async function getUserDashboardGroups(
   })
 }
 
+export async function getExpenseGroupId(
+  expenseId: string,
+): Promise<string | null> {
+  const expense = await prisma.expense.findUnique({
+    where: { id: expenseId },
+    select: { groupId: true },
+  })
+  return expense?.groupId ?? null
+}
+
 export async function listExpenseComments(expenseId: string) {
   return prisma.expenseComment.findMany({
     where: { expenseId },
@@ -1801,12 +1902,14 @@ export async function createExpenseComment(
 export async function deleteExpenseComment(
   commentId: string,
   userId: string,
+  scope?: { groupId?: string; expenseId?: string },
 ) {
   const comment = await prisma.expenseComment.findUnique({
     where: { id: commentId },
     include: {
       expense: {
         select: {
+          groupId: true,
           group: {
             select: {
               createdByUserId: true,
@@ -1819,6 +1922,12 @@ export async function deleteExpenseComment(
     },
   })
   if (!comment) throw new Error('Comment not found')
+  if (
+    (scope?.expenseId && comment.expenseId !== scope.expenseId) ||
+    (scope?.groupId && comment.expense?.groupId !== scope.groupId)
+  ) {
+    throw new Error('Comment not found')
+  }
   const isAuthor = Boolean(comment.userId && comment.userId === userId)
   const isAdmin = isGroupAdmin(comment.expense?.group, userId)
   if (!isAuthor && !isAdmin) {
@@ -1908,13 +2017,37 @@ export function buildParticipantProfileMap(
   return result
 }
 
+async function isEmailConfirmedForUser(
+  userId: string,
+  email: string,
+): Promise<boolean> {
+  try {
+    const rows = await prisma.$queryRaw<{ confirmed: boolean }[]>`
+      SELECT (email_confirmed_at IS NOT NULL) AS confirmed
+      FROM auth.users
+      WHERE id = ${userId}::uuid
+        AND lower(email) = lower(${email})
+      LIMIT 1
+    `
+    return Boolean(rows[0]?.confirmed)
+  } catch {
+    return false
+  }
+}
+
 async function lookupProfileByEmail(email: string): Promise<{
   id: string
   full_name: string | null
 } | null> {
   try {
+    // Only auto-resolve accounts whose email is confirmed in auth.users.
     const rows = await prisma.$queryRaw<{ id: string; full_name: string | null }[]>`
-      SELECT id::text, full_name FROM public.profiles WHERE lower(email) = lower(${email}) LIMIT 1
+      SELECT p.id::text, p.full_name
+      FROM public.profiles p
+      INNER JOIN auth.users au ON au.id = p.id
+      WHERE lower(p.email) = lower(${email})
+        AND au.email_confirmed_at IS NOT NULL
+      LIMIT 1
     `
     return rows[0] ?? null
   } catch {
@@ -2698,6 +2831,12 @@ export async function sendFriendInvite(
 export async function linkUserInvitesByEmail(userId: string, email: string) {
   const cleanEmail = email.trim()
   if (!cleanEmail) {
+    return { linkedFriends: 0, linkedParticipants: 0 }
+  }
+
+  // Never auto-link friends, participants, or groups for an unconfirmed email.
+  const isConfirmed = await isEmailConfirmedForUser(userId, cleanEmail)
+  if (!isConfirmed) {
     return { linkedFriends: 0, linkedParticipants: 0 }
   }
 

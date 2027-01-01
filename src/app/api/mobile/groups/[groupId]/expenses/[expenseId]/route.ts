@@ -1,5 +1,9 @@
 import { deleteExpense, getExpense, updateExpense } from '@/lib/api'
 import {
+  assertGroupAccess,
+  resolveVerifiedActorParticipantId,
+} from '@/lib/authz'
+import {
   mobileErrorResponse,
   requireMobileGroupAccess,
   requireMobileUser,
@@ -44,16 +48,19 @@ export async function PATCH(
 
   try {
     const { groupId, expenseId } = await context.params
-    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
-    if (denied) return denied
+    const access = await assertGroupAccess(auth.user.id, groupId)
 
     const body = await request.json()
     const parsed = updateExpenseBodySchema.parse(body)
+    const actorId = resolveVerifiedActorParticipantId(
+      access,
+      parsed.participantId,
+    )
     const expense = await updateExpense(
       groupId,
       expenseId,
       parsed.expenseFormValues,
-      parsed.participantId,
+      actorId,
       auth.user.id,
     )
     return NextResponse.json({ expenseId: expense.id })
@@ -71,12 +78,14 @@ export async function DELETE(
 
   try {
     const { groupId, expenseId } = await context.params
-    const denied = await requireMobileGroupAccess(auth.user.id, groupId)
-    if (denied) return denied
+    const access = await assertGroupAccess(auth.user.id, groupId)
 
     const url = new URL(request.url)
-    const participantId = url.searchParams.get('participantId') ?? undefined
-    await deleteExpense(groupId, expenseId, participantId, auth.user.id)
+    const actorId = resolveVerifiedActorParticipantId(
+      access,
+      url.searchParams.get('participantId'),
+    )
+    await deleteExpense(groupId, expenseId, actorId, auth.user.id)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return mobileErrorResponse(err, 'Mobile Expense DELETE')
