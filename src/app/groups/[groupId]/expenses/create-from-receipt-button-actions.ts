@@ -4,6 +4,7 @@ import { getCategories } from '@/lib/api'
 import { env } from '@/lib/env'
 import { getRuntimeFeatureFlags } from '@/lib/featureFlags'
 import { getOpenAIClient } from '@/lib/openai'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isAllowedUploadUrl } from '@/lib/uploaded-image-url'
 import { formatCategoryForAIPrompt } from '@/lib/utils'
 import { z } from 'zod'
@@ -20,6 +21,11 @@ const receiptResponseSchema = z.object({
 
 export async function extractExpenseInformationFromImage(imageUrl: string) {
   'use server'
+
+  const user = await getAuthenticatedUser()
+  if (!user) {
+    throw new Error('Authentication required.')
+  }
 
   // Enforce the feature flag server-side: the UI gate only hides the button, it
   // does not prevent the action endpoint from being invoked directly.

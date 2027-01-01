@@ -3,6 +3,11 @@ import { extractExpenseInformationFromImage } from './create-from-receipt-button
 // See the note in src/components/expense-form-actions.test.ts on why this is a
 // `var` reached through an arrow.
 var mockCreate = jest.fn()
+var mockGetUser = jest.fn()
+
+jest.mock('../../../../lib/supabase/server', () => ({
+  getAuthenticatedUser: () => mockGetUser(),
+}))
 
 jest.mock('openai', () => ({
   __esModule: true,
@@ -46,7 +51,23 @@ const NOTHING_EXTRACTED = {
 }
 
 describe('extractExpenseInformationFromImage', () => {
-  beforeEach(() => mockCreate.mockReset())
+  beforeEach(() => {
+    mockCreate.mockReset()
+    mockGetUser.mockReset()
+    mockGetUser.mockResolvedValue({
+      id: 'user-1',
+      email: 'alice@example.com',
+      fullName: 'Alice',
+    })
+  })
+
+  it('rejects unauthenticated callers without calling OpenAI', async () => {
+    mockGetUser.mockResolvedValue(null)
+    await expect(extractExpenseInformationFromImage(IMAGE)).rejects.toThrow(
+      'Authentication required.',
+    )
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
 
   it('returns every field the model read off the receipt', async () => {
     respondWith(

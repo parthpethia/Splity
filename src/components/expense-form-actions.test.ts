@@ -3,6 +3,11 @@ import { extractCategoryFromTitle } from './expense-form-actions'
 // `var` and the indirection through an arrow keep the mock reachable if Jest
 // evaluation order changes. The OpenAI client is constructed lazily.
 var mockCreate = jest.fn()
+var mockGetUser = jest.fn()
+
+jest.mock('../lib/supabase/server', () => ({
+  getAuthenticatedUser: () => mockGetUser(),
+}))
 
 jest.mock('openai', () => ({
   __esModule: true,
@@ -34,7 +39,23 @@ function respondWith(content: string | null) {
 }
 
 describe('extractCategoryFromTitle', () => {
-  beforeEach(() => mockCreate.mockReset())
+  beforeEach(() => {
+    mockCreate.mockReset()
+    mockGetUser.mockReset()
+    mockGetUser.mockResolvedValue({
+      id: 'user-1',
+      email: 'alice@example.com',
+      fullName: 'Alice',
+    })
+  })
+
+  it('rejects unauthenticated callers without calling OpenAI', async () => {
+    mockGetUser.mockResolvedValue(null)
+    await expect(extractCategoryFromTitle('Taxi')).rejects.toThrow(
+      'Authentication required.',
+    )
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
 
   it('returns the category the model picked', async () => {
     respondWith(JSON.stringify({ categoryId: 4 }))
